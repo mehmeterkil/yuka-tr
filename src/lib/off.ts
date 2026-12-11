@@ -1,0 +1,107 @@
+// Open Food Facts istemcisi. Veriler ODbL lisansıyla Open Food Facts katkıcılarına aittir.
+import { Platform } from 'react-native';
+
+const BASE = 'https://world.openfoodfacts.org';
+
+export const PRODUCT_FIELDS = [
+  'code',
+  'product_name',
+  'product_name_tr',
+  'generic_name_tr',
+  'brands',
+  'quantity',
+  'image_front_url',
+  'image_front_small_url',
+  'nutriscore_grade',
+  'nutriscore_score',
+  'nova_group',
+  'nutriments',
+  'additives_tags',
+  'labels_tags',
+  'allergens_tags',
+  'traces_tags',
+  'ingredients_analysis_tags',
+  'ingredients_text_tr',
+  'ingredients_text',
+  'categories_tags',
+  'countries_tags',
+] as const;
+
+export type Nutriments = Partial<{
+  'energy-kcal_100g': number;
+  fat_100g: number;
+  'saturated-fat_100g': number;
+  sugars_100g: number;
+  salt_100g: number;
+  fiber_100g: number;
+  proteins_100g: number;
+  carbohydrates_100g: number;
+}>;
+
+export type Product = {
+  code: string;
+  product_name?: string;
+  product_name_tr?: string;
+  generic_name_tr?: string;
+  brands?: string;
+  quantity?: string;
+  image_front_url?: string;
+  image_front_small_url?: string;
+  nutriscore_grade?: string;
+  nutriscore_score?: number;
+  nova_group?: number;
+  nutriments?: Nutriments;
+  additives_tags?: string[];
+  labels_tags?: string[];
+  allergens_tags?: string[];
+  traces_tags?: string[];
+  ingredients_analysis_tags?: string[];
+  ingredients_text_tr?: string;
+  ingredients_text?: string;
+  categories_tags?: string[];
+  countries_tags?: string[];
+};
+
+const headers: Record<string, string> =
+  Platform.OS === 'web' ? {} : { 'User-Agent': 'EtiketApp/0.1 (gelistirme surumu)' };
+
+async function getJson<T>(url: string, timeoutMs = 12000): Promise<T> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Barkoda göre ürün getirir. Bulunamazsa null döner. */
+export async function fetchProduct(barcode: string): Promise<Product | null> {
+  const url = `${BASE}/api/v2/product/${encodeURIComponent(barcode)}.json?lc=tr&fields=${PRODUCT_FIELDS.join(',')}`;
+  const data = await getJson<{ status: number; product?: Product }>(url);
+  if (data.status !== 1 || !data.product) return null;
+  return { ...data.product, code: data.product.code || barcode };
+}
+
+/** Aynı kategoriden aday ürünler. Önce Türkiye’de satılanlar, yetmezse tüm dünya. */
+export async function fetchCandidates(categoryTag: string): Promise<Product[]> {
+  const q = (country?: string) =>
+    `${BASE}/api/v2/search?categories_tags=${encodeURIComponent(categoryTag)}` +
+    (country ? `&countries_tags=${country}` : '') +
+    `&page_size=40&fields=${PRODUCT_FIELDS.join(',')}`;
+  const local = await getJson<{ products?: Product[] }>(q('en:turkey'), 15000);
+  const products = local.products ?? [];
+  if (products.length >= 6) return products;
+  const world = await getJson<{ products?: Product[] }>(q(), 15000);
+  return [...products, ...(world.products ?? [])];
+}
+
+export function displayName(p: Product): string {
+  return p.product_name_tr || p.product_name || p.generic_name_tr || 'İsimsiz ürün';
+}
+
+export function displayBrand(p: Product): string | undefined {
+  return p.brands?.split(',')[0]?.trim() || undefined;
+}

@@ -1,0 +1,83 @@
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Card, Divider, PageHeader, Section } from '../components/ui.tsx';
+import { METHOD_VERSION } from '../lib/score.ts';
+import { color, font, space, type } from '../lib/theme.ts';
+
+const PARTS = [
+  { pts: 60, title: 'Besin değeri', text: 'Ürünün Nutri-Score sınıfına göre: A 60, B 47, C 33, D 18, E 6 puan. Nutri-Score; enerji, şeker, doymuş yağ ve tuzu, lif, protein, meyve ve sebze oranıyla birlikte değerlendirir.' },
+  { pts: 30, title: 'Katkı maddeleri', text: 'Her katkı maddesi, EFSA görüşleri ve IARC sınıflandırmalarına dayanan seviyesine göre puan düşürür: düşük 2, orta 8, yüksek 18 puan.' },
+  { pts: 10, title: 'Organik', text: 'Ürün organik sertifikalıysa 10 puan eklenir.' },
+];
+
+const LIMITS = [
+  'Nutri-Score D olan ürünler en fazla 49 puan alabilir.',
+  'Nutri-Score E olan ürünler en fazla 24 puan alabilir.',
+  'Yüksek seviyeli bir katkı maddesi içeren ürünler en fazla 49 puan alabilir.',
+];
+
+const BANDS = [
+  { range: '75–100', label: 'Çok iyi', c: color.excellent },
+  { range: '50–74', label: 'İyi', c: color.good },
+  { range: '25–49', label: 'Orta', c: color.fair },
+  { range: '0–24', label: 'Sınırlı tüket', c: color.poor },
+];
+
+export default function MethodScreen() {
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: color.paper }} contentContainerStyle={{ paddingBottom: space.xxxl }}>
+      <PageHeader back eyebrow={`Yöntem sürüm ${METHOD_VERSION}`} title="Puan nasıl hesaplanır?" />
+      <View style={{ paddingHorizontal: space.xl }}>
+        <Text style={type.body}>
+          Her ürün 100 üzerinden puanlanır. Yöntemimiz açıktır ve burada eksiksiz yayınlanır.
+        </Text>
+        <Section title="Üç bileşen">
+          <Card>
+            {PARTS.map((p, i) => (
+              <View key={p.title}>
+                {i > 0 && <Divider />}
+                <View style={s.part}>
+                  <Text style={s.pts}>{p.pts}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={type.bodyStrong}>{p.title}</Text>
+                    <Text style={[type.body, { marginTop: 2 }]}>{p.text}</Text>
+                  </View>
+                </View>
+              </View>
+            ))}
+          </Card>
+        </Section>
+        <Section title="Sınırlar">
+          {LIMITS.map((l) => (
+            <Text key={l} style={[type.body, { marginBottom: space.sm }]}>— {l}</Text>
+          ))}
+        </Section>
+        <Section title="Puan aralıkları">
+          <Card>
+            {BANDS.map((b, i) => (
+              <View key={b.label}>
+                {i > 0 && <Divider />}
+                <View style={s.band}>
+                  <View style={[s.swatch, { backgroundColor: b.c }]} />
+                  <Text style={[type.bodyStrong, { flex: 1 }]}>{b.label}</Text>
+                  <Text style={type.small}>{b.range}</Text>
+                </View>
+              </View>
+            ))}
+          </Card>
+        </Section>
+        <Section title="Kaynaklar">
+          <Text style={type.body}>
+            Ürün bilgileri Open Food Facts topluluk veritabanından (ODbL lisansı) gelir. Katkı maddesi değerlendirmeleri EFSA bilimsel görüşleri, IARC monografları ve AB 1333/2008 sayılı Tüzük esas alınarak hazırlanır. Puanlar bilgilendirme amaçlıdır, tıbbi tavsiye değildir.
+          </Text>
+        </Section>
+      </View>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  part: { flexDirection: 'row', gap: space.lg, padding: space.lg },
+  pts: { fontFamily: font.display, fontSize: 28, color: color.accent, width: 40 },
+  band: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14 },
+  swatch: { width: 14, height: 14, borderRadius: 3 },
+});

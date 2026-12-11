@@ -1,0 +1,50 @@
+# Etiket (geçici isim)
+
+Türkiye için barkod okutarak gıda ürünlerinin sağlık puanını gösteren mobil uygulama.
+React Native (Expo SDK 58) + Expo Router. Ürün verisi: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
+
+## Telefonda denemek (Expo Go)
+
+1. Telefona **Expo Go** uygulamasını kurun (App Store / Google Play).
+2. Bilgisayarda [Node.js](https://nodejs.org) (LTS) kurulu olsun.
+3. Terminalde:
+   ```bash
+   git clone https://github.com/mehmeterkil/yuka-tr.git
+   cd yuka-tr
+   npm install
+   npx expo start
+   ```
+4. Ekranda çıkan QR kodu iPhone'da Kamera ile, Android'de Expo Go içinden okutun.
+   Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. Olmuyorsa `npx expo start --tunnel` deneyin.
+
+## Yapı
+
+```
+src/app/            Ekranlar (Expo Router)
+  (tabs)/index.tsx  Barkod tarayıcı
+  (tabs)/history.tsx Geçmiş
+  (tabs)/profile.tsx Profil: alerji ve beslenme tercihleri
+  product/[code].tsx Ürün sayfası: puan, profil uyarıları, besin değerleri, katkılar, alternatifler
+  label.tsx         Etiket fotoğrafından okuma (sunucu bağlanınca çalışır)
+  method.tsx        Puanlama yönteminin açık metni
+src/lib/
+  score.ts          Puanlama motoru (60 besin + 30 katkı + 10 organik)
+  additives.ts      Katkı maddesi risk tablosu ve kaynakları
+  profile.ts        Profil uygunluk kontrolleri
+  off.ts            Open Food Facts istemcisi
+  theme.ts          Tasarım dili: renkler, yazı tipleri, boşluklar
+```
+
+## Komutlar
+
+```bash
+npm test           # puanlama testleri
+npm run typecheck  # TypeScript kontrolü
+```
+
+## Sonraki adımlar
+
+- Supabase: kullanıcı hesabı, Türkiye'ye özel ürün veritabanı
+- Etiket okuma sunucusu (Supabase Edge Function + yapay zekâ), `EXPO_PUBLIC_LABEL_API`
+- Uygulama adı, ikon ve görseller
+- Kalori takibi
