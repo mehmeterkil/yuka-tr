@@ -70,3 +70,21 @@ test('alternatifler: arama tamamen başarısızsa hata verir', async () => {
   const p = { code: 'x', nutriscore_grade: 'e', categories_tags: ['en:spreads'] };
   await assert.rejects(findAlternatives(p, (await import('./score.ts')).scoreProduct(p), async () => { throw new Error('cors'); }));
 });
+
+test('alternatifler: aynı ürünün farklı kayıtları tek sayılır, markadan en fazla 2', async () => {
+  const { findAlternatives, sameProductKey } = await import('./alternatives.ts');
+  assert.equal(
+    sameProductKey({ code: '1', brands: 'Coca-Cola', product_name: 'Coca-Cola Şekersiz' }),
+    sameProductKey({ code: '2', brands: 'Coca-Cola', product_name: 'Coca-Cola Zero Sugar Şekersiz 1 L' }),
+  );
+  const p = { code: 'x', brands: 'Coca-Cola', product_name: 'Coca-Cola', nutriscore_grade: 'e', categories_tags: ['en:sodas'] };
+  const list = [
+    { code: '1', brands: 'Coca-Cola', product_name: 'Coca-Cola Şekersiz', nutriscore_grade: 'b' },
+    { code: '2', brands: 'Coca-Cola', product_name: 'Coca-Cola Zero Sugar Şekersiz 1 L', nutriscore_grade: 'b' },
+    { code: '3', brands: 'Coca-Cola', product_name: 'Coca-Cola Light', nutriscore_grade: 'b' },
+    { code: '4', brands: 'Coca-Cola', product_name: 'Fanta Zero', nutriscore_grade: 'b' },
+    { code: '5', brands: 'Pepsi', product_name: 'Pepsi Zero Sugar', nutriscore_grade: 'b' },
+  ];
+  const res = await findAlternatives(p, (await import('./score.ts')).scoreProduct(p), async () => list);
+  assert.deepEqual(res.map((r) => r.product.code), ['1', '3', '5']);
+});

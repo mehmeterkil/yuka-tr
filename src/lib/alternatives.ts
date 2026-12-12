@@ -2,7 +2,8 @@
 // Ürünün en özel 3 kategorisinde (ör. "kakaolu fındık kreması" → "fındık kreması" →
 // "tatlı sürülebilirler") sırayla aranır. Önce Türkiye'de satılanlara, yetmezse
 // tüm dünyaya bakılır. Alternatif sayılmak için puanın en az 10 puan yüksek ve
-// bir üst bantta olması gerekir.
+// bir üst bantta olması gerekir. Aynı ürünün farklı barkodları tek sayılır ve
+// bir markadan en fazla 2 ürün gösterilir.
 import type { Product } from './off.ts';
 import { scoreProduct, type Band, type ScoreResult } from './score.ts';
 
@@ -13,6 +14,29 @@ const RANK: Record<Band, number> = { poor: 0, fair: 1, good: 2, excellent: 3 };
 const MIN_GAIN = 10;
 const WANT = 6;
 const DEPTH = 3;
+const PER_BRAND = 2;
+
+// Aynı ürünün farklı barkodlu kayıtlarını (ör. "Coca-Cola Şekersiz" ve
+// "Coca-Cola Zero Sugar Şekersiz 1 L") tek ürün saymak için anahtar.
+// \b Türkçe harfleri tanımadığı için harf sınırı elle yazıldı.
+const CH = 'a-z0-9çğıöşüâîû';
+const word = (body: string) => new RegExp(`(^|[^${CH}])(${body})(?![${CH}])`, 'g');
+const SPLIT = new RegExp(`[^${CH}]+`);
+const SYNONYMS: [RegExp, string][] = [
+  [word('zero|şekersiz|sekersiz|sugar[ -]?free|no sugar|sıfır şeker'), ' zero '],
+  [word('sugar'), ' '],
+];
+const QUANTITY = word('\\d+([.,]\\d+)?\\s*(ml|cl|lt|l|gr|g|kg|adet|x)');
+
+export function sameProductKey(p: Product): string {
+  const brand = (p.brands?.split(',')[0] ?? '').toLocaleLowerCase('tr-TR').trim();
+  let name = ` ${(p.product_name_tr || p.product_name || '').toLocaleLowerCase('tr-TR')} `;
+  name = name.replace(QUANTITY, '$1 ');
+  for (const [re, to] of SYNONYMS) name = name.replace(re, `$1${to}`);
+  const brandWords = new Set(brand.split(SPLIT));
+  const tokens = [...new Set(name.split(SPLIT).filter((t) => t && !brandWords.has(t)))].sort();
+  return `${brand}|${tokens.join(' ')}`;
+}
 
 export function isBetter(candidate: ScoreResult, current: ScoreResult): boolean {
   if (candidate.total === null || candidate.band === null) return false;
@@ -27,7 +51,8 @@ export async function findAlternatives(product: Product, current: ScoreResult, s
 
   const picked: Alternative[] = [];
   let anyOk = false;
-  const seen = new Set<string>([product.code]);
+  const seen = new Set<string>([product.code, sameProductKey(product)]);
+  const perBrand = new Map<string, number>();
   const take = (lists: PromiseSettledResult<Product[]>[]) => {
     lists.forEach((res) => {
       if (res.status !== 'fulfilled') return;
@@ -38,8 +63,11 @@ export async function findAlternatives(product: Product, current: ScoreResult, s
         .filter((a) => isBetter(a.score, current))
         .sort((a, b) => (b.score.total ?? 0) - (a.score.total ?? 0));
       for (const a of better) {
-        if (seen.has(a.product.code)) continue;
-        seen.add(a.product.code);
+        const key = sameProductKey(a.product);
+        const brand = key.split('|')[0];
+        if (seen.has(a.product.code) || seen.has(key) || (brand && (perBrand.get(brand) ?? 0) >= PER_BRAND)) continue;
+        seen.add(a.product.code).add(key);
+        perBrand.set(brand, (perBrand.get(brand) ?? 0) + 1);
         picked.push(a);
       }
     });
