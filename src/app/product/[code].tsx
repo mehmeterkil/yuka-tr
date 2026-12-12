@@ -101,8 +101,13 @@ export default function ProductScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space.xxxl }}>
       <PageHeader back right={Platform.OS === 'web' ? undefined : <RoundButton icon="share" label="Paylaş" onPress={share} />} />
       <View style={s.body}>
-        <Text style={type.eyebrow}>{[brand, product.quantity].filter(Boolean).join(' · ')}</Text>
-        <Text style={[type.title, { marginTop: 6 }]} numberOfLines={3} accessibilityRole="header">{name}</Text>
+        <View style={s.identity}>
+          <ProductPhoto uri={product.image_front_url ?? product.image_front_small_url} />
+          <View style={{ flex: 1 }}>
+            <Text style={type.eyebrow} numberOfLines={1}>{[brand, product.quantity].filter(Boolean).join(' · ')}</Text>
+            <Text style={[type.title, { fontSize: 28, lineHeight: 32, marginTop: 4 }]} numberOfLines={3} accessibilityRole="header">{name}</Text>
+          </View>
+        </View>
 
         <View style={{ marginTop: space.xl }}>
           <ScoreMark total={score.total} band={score.band} />
@@ -170,6 +175,19 @@ export default function ProductScreen() {
         </Pressable>
       </View>
       </ScrollView>
+    </View>
+  );
+}
+
+/** Ürün fotoğrafı: açık zeminli karo; fotoğraf yoksa ya da açılmazsa sade bir yer tutucu. */
+function ProductPhoto({ uri }: { uri?: string }) {
+  const [broken, setBroken] = useState(false);
+  const show = !!uri && !broken;
+  return (
+    <View style={[s.photo, !show && s.photoEmpty]}>
+      {show
+        ? <Image source={uri} style={s.photoImg} contentFit="contain" transition={200} onError={() => setBroken(true)} accessibilityLabel="Ürün fotoğrafı" />
+        : <Icon name="leaf" size={30} color={color.muted} strokeWidth={1.7} />}
     </View>
   );
 }
@@ -324,7 +342,7 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingRight: space.xl }} style={{ marginRight: -space.xl }}>
           {shown.map(({ product: p, score: r }) => (
             <Press key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, puan ${r.total}`}>
-              <View style={s.altImage}>
+              <View style={[s.altImage, !!p.image_front_small_url && { backgroundColor: '#F7F7F4' }]}>
                 {p.image_front_small_url
                   ? <Image source={p.image_front_small_url} style={StyleSheet.absoluteFill} contentFit="contain" />
                   : <Icon name="leaf" size={22} color={color.muted} />}
@@ -375,6 +393,10 @@ const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: color.paper },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: space.xl },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  photo: { width: 96, height: 112, borderRadius: 20, backgroundColor: '#F7F7F4', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  photoImg: { position: 'absolute', top: 8, left: 8, right: 8, bottom: 8 },
+  photoEmpty: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 16, minHeight: 64 },
   meter: { width: 80, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
   meterFill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
