@@ -4,6 +4,8 @@
 // Barkod verilmişse ürün, sonraki kullanıcılar için veritabanına kaydedilir (source = 'label').
 //
 // Gerekli sır: ANTHROPIC_API_KEY  (supabase secrets set ANTHROPIC_API_KEY=...)
+// Yayınlama: supabase functions deploy read-label --no-verify-jwt
+// (uygulamanın publishable anahtarı JWT olmadığı için JWT doğrulaması kapalı)
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { nutriScoreGrade } from '../_shared/nutriscore.ts';
 

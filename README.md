@@ -58,7 +58,8 @@ scripts/import-off.mts Open Food Facts dökümünden Türkiye ürünlerini aktar
 Kurulum:
 1. supabase.com'da proje açın (bölge: Frankfurt).
 2. SQL Editor'da `supabase/migrations/20261212000000_init.sql` dosyasının içeriğini çalıştırın.
-3. `.env.example` dosyasını `.env` olarak kopyalayıp adres ve `anon` anahtarını yazın.
+3. Proje adresi ve publishable anahtar `src/lib/supabase.ts` içinde varsayılan olarak tanımlı
+   (başka proje için `.env.example` → `.env`).
 4. GitHub repo ayarlarında Actions sırları olarak `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` ekleyin,
    Actions sekmesinden "Ürünleri içe aktar"ı bir kez elle çalıştırın.
 5. Etiket okuma için:
@@ -66,7 +67,7 @@ Kurulum:
    npx supabase login
    npx supabase link --project-ref <proje-kodu>
    npx supabase secrets set ANTHROPIC_API_KEY=<anahtar>
-   npx supabase functions deploy read-label
+   npx supabase functions deploy read-label --no-verify-jwt
    ```
 
 ## Sonraki adımlar
