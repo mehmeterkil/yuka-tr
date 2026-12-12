@@ -1,0 +1,24 @@
+# Türkiye'de satılan ürünleri Open Food Facts'ten Supabase'e haftada bir aktarır.
+# Gerekli repo sırları (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+name: Ürünleri içe aktar
+
+on:
+  schedule:
+    - cron: '0 3 * * 1' # her pazartesi 06:00 (Türkiye saati)
+  workflow_dispatch: {}
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Aktar
+        run: node --experimental-strip-types scripts/import-off.mts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

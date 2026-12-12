@@ -98,3 +98,24 @@ test('alternatifler: tek bir isteğin hatası bölümü düşürmez', async () =
   });
   assert.deepEqual(res.map((r) => r.product.code), ['k']);
 });
+
+test('Nutri-Score: sınıf yoksa besin değerlerinden hesaplanır', async () => {
+  const { nutriScoreGrade } = await import('../../supabase/functions/_shared/nutriscore.ts');
+  // Kakaolu fındık kreması: yüksek şeker ve doymuş yağ → E
+  assert.equal(nutriScoreGrade({ energyKcal: 539, sugars: 56.3, saturatedFat: 10.6, salt: 0.11, proteins: 6.3, fiber: 0 }), 'e');
+  // Sade yulaf: lifli, proteinli → A
+  assert.equal(nutriScoreGrade({ energyKcal: 372, sugars: 1, saturatedFat: 1.2, salt: 0.01, fiber: 10, proteins: 13 }), 'a');
+  assert.equal(nutriScoreGrade({ energyKcal: 100 }), null);
+  const r = scoreProduct({ code: '9', nutriments: { 'energy-kcal_100g': 539, sugars_100g: 56.3, 'saturated-fat_100g': 10.6, salt_100g: 0.11 } });
+  assert.equal(r.nutrition, 6);
+});
+
+test('alternatifler: sunucu yeterli sonuç verirse Open Food Facts aranmaz', async () => {
+  const { findAlternatives } = await import('./alternatives.ts');
+  const p = { code: 'x', nutriscore_grade: 'e', categories_tags: ['en:spreads'] };
+  let searched = false;
+  const db = ['a', 'b', 'c'].map((c, i) => ({ code: c, brands: `M${i}`, product_name: `Ürün ${c}`, nutriscore_grade: 'b' }));
+  const res = await findAlternatives(p, scoreProduct(p), async () => { searched = true; return []; }, undefined, async () => db);
+  assert.equal(res.length, 3);
+  assert.equal(searched, false);
+});

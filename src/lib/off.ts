@@ -1,6 +1,7 @@
 // Open Food Facts istemcisi. Veriler ODbL lisansıyla Open Food Facts katkıcılarına aittir.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { dbProduct } from './supabase.ts';
 
 const BASE = 'https://world.openfoodfacts.org';
 
@@ -78,11 +79,11 @@ async function getJson<T>(url: string, timeoutMs = 12000): Promise<T> {
   }
 }
 
-/** Barkoda göre ürün getirir. Bulunamazsa null döner. */
+/** Barkoda göre ürün getirir: önce Open Food Facts, yoksa kendi veritabanımız. Bulunamazsa null. */
 export async function fetchProduct(barcode: string): Promise<Product | null> {
   const url = `${BASE}/api/v2/product/${encodeURIComponent(barcode)}.json?lc=tr&fields=${PRODUCT_FIELDS.join(',')}`;
   const data = await getJson<{ status: number; product?: Product }>(url);
-  if (data.status !== 1 || !data.product) return null;
+  if (data.status !== 1 || !data.product) return dbProduct(barcode).catch(() => null);
   return { ...data.product, code: data.product.code || barcode };
 }
 

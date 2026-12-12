@@ -43,7 +43,7 @@ export default function LabelScreen() {
       setPhase({
         kind: 'error',
         message: (e as Error).message === 'not-configured'
-          ? 'Etiket okuma sunucusu henüz bağlanmadı. Bu özellik bir sonraki geliştirme adımında açılacak.'
+          ? 'Etiket okuma sunucusu henüz bağlanmadı (Supabase ayarları eksik).'
           : 'Etiket okunamadı. Daha net ve düz bir fotoğrafla tekrar deneyin.',
       });
     }

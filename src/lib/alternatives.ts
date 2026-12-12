@@ -45,18 +45,9 @@ export function isBetter(candidate: ScoreResult, current: ScoreResult): boolean 
   return candidate.total >= base + MIN_GAIN && RANK[candidate.band] > baseRank;
 }
 
-/** onProgress: her arama sonrası o ana kadar bulunanlarla çağrılır, ekran sonuçları beklemeden gösterir. */
-export async function findAlternatives(
-  product: Product,
-  current: ScoreResult,
-  search: Search,
-  onProgress?: (found: Alternative[]) => void,
-): Promise<Alternative[]> {
-  const categories = (product.categories_tags ?? []).slice(-DEPTH).reverse(); // en özelden genele
-  if (!categories.length) return [];
-
+/** Aday ürünlerden daha iyi olanları seçer; aynı ürünün kayıtlarını ve marka sınırını uygular. */
+function makePicker(product: Product, current: ScoreResult) {
   const picked: Alternative[] = [];
-  let anyOk = false;
   const seen = new Set<string>([product.code, sameProductKey(product)]);
   const perBrand = new Map<string, number>();
   const take = (products: Product[]) => {
@@ -74,7 +65,36 @@ export async function findAlternatives(
       picked.push(a);
     }
   };
+  return { picked, take };
+}
 
+/**
+ * Önce kendi sunucumuz (varsa): tek istekte hazır adaylar. Yeterli değilse Open Food Facts araması.
+ * onProgress: her adımdan sonra o ana kadar bulunanlarla çağrılır, ekran sonuçları beklemeden gösterir.
+ */
+export async function findAlternatives(
+  product: Product,
+  current: ScoreResult,
+  search: Search,
+  onProgress?: (found: Alternative[]) => void,
+  fromServer?: (code: string) => Promise<Product[]>,
+): Promise<Alternative[]> {
+  const { picked, take } = makePicker(product, current);
+
+  if (fromServer) {
+    try {
+      take(await fromServer(product.code));
+      if (picked.length >= 3) return picked.slice(0, WANT);
+      if (picked.length) onProgress?.(picked.slice(0, WANT));
+    } catch {
+      // sunucuya ulaşılamazsa Open Food Facts ile devam
+    }
+  }
+
+  const categories = (product.categories_tags ?? []).slice(-DEPTH).reverse(); // en özelden genele
+  if (!categories.length) return picked;
+
+  let anyOk = false;
   // Bir ülke için 3 kategori aynı anda istenir ama sonuçlar en özel kategoriden
   // başlayarak sırayla işlenir. Türkiye'de yeterli öneri varsa dünya aramasına
   // hiç geçilmez (arama servisi dakikada ~10 istekle sınırlı). Tek bir isteğin
@@ -94,6 +114,6 @@ export async function findAlternatives(
       }
     }
   }
-  if (!anyOk) throw new Error('search-failed');
+  if (!anyOk && !picked.length) throw new Error('search-failed');
   return picked.slice(0, WANT);
 }

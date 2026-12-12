@@ -42,10 +42,36 @@ npm test           # puanlama testleri
 npm run typecheck  # TypeScript kontrolü
 ```
 
+## Supabase (kendi sunucumuz)
+
+Supabase ayarlanmamışsa uygulama yalnızca Open Food Facts ile çalışır. Ayarlanınca:
+- Türkiye'de satılan ürünler kendi veritabanımızda tutulur, alternatifler tek istekte gelir.
+- Etiket fotoğrafı yapay zekâ ile okunur, ürün sonraki kullanıcılar için kaydedilir.
+
+```
+supabase/migrations/   Veritabanı şeması ve alternatif sorgusu (alternatives_for)
+supabase/functions/    read-label: etiket okuma; _shared/nutriscore.ts: Nutri-Score hesabı
+scripts/import-off.mts Open Food Facts dökümünden Türkiye ürünlerini aktarma
+.github/workflows/     Aktarmayı haftada bir çalıştıran GitHub Action
+```
+
+Kurulum:
+1. supabase.com'da proje açın (bölge: Frankfurt).
+2. SQL Editor'da `supabase/migrations/20261212000000_init.sql` dosyasının içeriğini çalıştırın.
+3. `.env.example` dosyasını `.env` olarak kopyalayıp adres ve `anon` anahtarını yazın.
+4. GitHub repo ayarlarında Actions sırları olarak `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` ekleyin,
+   Actions sekmesinden "Ürünleri içe aktar"ı bir kez elle çalıştırın.
+5. Etiket okuma için:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <proje-kodu>
+   npx supabase secrets set ANTHROPIC_API_KEY=<anahtar>
+   npx supabase functions deploy read-label
+   ```
+
 ## Sonraki adımlar
 
-- Supabase: kullanıcı hesabı, Türkiye'ye özel ürün veritabanı
-- Etiket okuma sunucusu (Supabase Edge Function + yapay zekâ), `EXPO_PUBLIC_LABEL_API`
+- Kullanıcı hesabı ve cihazlar arası profil/geçmiş eşitleme
 - Uygulama adı, ikon ve görseller
 - Kalori takibi
 

@@ -12,6 +12,7 @@ import { displayBrand, displayName, fetchProduct, searchCategory, type Product }
 import { checkProfile, type Flag } from '../../lib/profile.ts';
 import { METHOD_VERSION, scoreProduct, type ScoreResult } from '../../lib/score.ts';
 import { addToHistory, useProfile } from '../../lib/storage.ts';
+import { dbAlternatives, supabaseReady } from '../../lib/supabase.ts';
 import { color, font, radius, space, type, upper } from '../../lib/theme.ts';
 
 type State =
@@ -282,7 +283,7 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
     let alive = true;
     setState('loading');
     setPartial([]);
-    findAlternatives(product, score, searchCategory, (found) => alive && setPartial(found))
+    findAlternatives(product, score, searchCategory, (found) => alive && setPartial(found), supabaseReady ? dbAlternatives : undefined)
       .then((list) => alive && setState(list))
       .catch(() => alive && setState('error'));
     return () => { alive = false; };

@@ -8,6 +8,7 @@
 // bir ürün, katkısız olsa bile yüksek puan alamaz.
 import { lookupAdditive, type Additive } from './additives.ts';
 import type { Product } from './off.ts';
+import { nutriScoreGrade } from '../../supabase/functions/_shared/nutriscore.ts';
 
 export const METHOD_VERSION = '0.1';
 
@@ -49,7 +50,8 @@ export function isOrganic(p: Product): boolean {
 }
 
 export function scoreProduct(p: Product): ScoreResult {
-  const grade = p.nutriscore_grade?.toLowerCase();
+  // Sınıf yoksa (OFF'ta hesaplanmamış ya da etiketten okunmuş ürün) besin değerlerinden hesaplanır.
+  const grade = p.nutriscore_grade?.toLowerCase().match(/^[a-e]$/) ? p.nutriscore_grade.toLowerCase() : estimateGrade(p);
   const nutrition = grade && grade in NUTRI_POINTS ? NUTRI_POINTS[grade] : null;
 
   const seen = new Set<string>();
@@ -83,4 +85,17 @@ export function scoreProduct(p: Product): ScoreResult {
   }
 
   return { total, band: bandFor(total), nutrition, additives, organic, additiveList, capped, isOrganic: organic > 0 };
+}
+
+function estimateGrade(p: Product): string | undefined {
+  const n = p.nutriments;
+  if (!n) return undefined;
+  return nutriScoreGrade({
+    energyKcal: n['energy-kcal_100g'],
+    sugars: n.sugars_100g,
+    saturatedFat: n['saturated-fat_100g'],
+    salt: n.salt_100g,
+    fiber: n.fiber_100g,
+    proteins: n.proteins_100g,
+  }) ?? undefined;
 }
