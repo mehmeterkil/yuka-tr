@@ -44,31 +44,23 @@ npm run typecheck  # TypeScript kontrolü
 
 ## Supabase (kendi sunucumuz)
 
-Supabase ayarlanmamışsa uygulama yalnızca Open Food Facts ile çalışır. Ayarlanınca:
-- Türkiye'de satılan ürünler kendi veritabanımızda tutulur, alternatifler tek istekte gelir.
-- Etiket fotoğrafı yapay zekâ ile okunur, ürün sonraki kullanıcılar için kaydedilir.
+Uygulama önce kendi veritabanımıza bakar, yetmezse Open Food Facts'e döner.
+Gizli anahtarlar Supabase dışına hiç çıkmaz: aktarım ve etiket okuma Supabase'in içinde çalışır.
 
 ```
-supabase/migrations/   Veritabanı şeması ve alternatif sorgusu (alternatives_for)
-supabase/functions/    read-label: etiket okuma; _shared/nutriscore.ts: Nutri-Score hesabı
-scripts/import-off.mts Open Food Facts dökümünden Türkiye ürünlerini aktarma
-.github/workflows/     Aktarmayı haftada bir çalıştıran GitHub Action
+supabase/migrations/                   Şema ve alternatif sorgusu; aktarım zamanlayıcısı (pg_cron)
+supabase/functions/sync-products/      Türkiye ürünlerini OFF'tan parça parça aktarır
+supabase/functions/read-label/         Etiket fotoğrafını yapay zekâ ile okur
+supabase/functions/_shared/            Puanlama, katkı tablosu, Nutri-Score (uygulamayla ortak)
 ```
 
-Kurulum:
-1. supabase.com'da proje açın (bölge: Frankfurt).
-2. SQL Editor'da `supabase/migrations/20261212000000_init.sql` dosyasının içeriğini çalıştırın.
-3. Proje adresi ve publishable anahtar `src/lib/supabase.ts` içinde varsayılan olarak tanımlı
-   (başka proje için `.env.example` → `.env`).
-4. GitHub repo ayarlarında Actions sırları olarak `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` ekleyin,
-   Actions sekmesinden "Ürünleri içe aktar"ı bir kez elle çalıştırın.
-5. Etiket okuma için:
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <proje-kodu>
-   npx supabase secrets set ANTHROPIC_API_KEY=<anahtar>
-   npx supabase functions deploy read-label --no-verify-jwt
-   ```
+Kurulum (Windows PowerShell):
+```powershell
+npx supabase login
+npx supabase functions deploy sync-products --project-ref gzmtepbtwzyaoyblxfdz --no-verify-jwt
+```
+Ardından Supabase panelinde SQL Editor'da `supabase/migrations/20261212010000_sync.sql` dosyasını çalıştırın.
+Aktarım her dakika birkaç sayfa ilerler; durumu `select * from sync_state;` ile görebilirsiniz.
 
 ## Sonraki adımlar
 
