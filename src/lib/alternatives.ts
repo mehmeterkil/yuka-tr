@@ -45,7 +45,13 @@ export function isBetter(candidate: ScoreResult, current: ScoreResult): boolean 
   return candidate.total >= base + MIN_GAIN && RANK[candidate.band] > baseRank;
 }
 
-export async function findAlternatives(product: Product, current: ScoreResult, search: Search): Promise<Alternative[]> {
+/** onProgress: her arama sonrası o ana kadar bulunanlarla çağrılır, ekran sonuçları beklemeden gösterir. */
+export async function findAlternatives(
+  product: Product,
+  current: ScoreResult,
+  search: Search,
+  onProgress?: (found: Alternative[]) => void,
+): Promise<Alternative[]> {
   const categories = (product.categories_tags ?? []).slice(-DEPTH).reverse(); // en özelden genele
   if (!categories.length) return [];
 
@@ -69,14 +75,20 @@ export async function findAlternatives(product: Product, current: ScoreResult, s
     }
   };
 
-  // İstekler sırayla atılır ve yeterli öneri bulununca durulur; arama servisinin
-  // istek sınırına takılmamak için. Tek bir isteğin hatası bölümü düşürmez.
+  // Bir ülke için 3 kategori aynı anda istenir ama sonuçlar en özel kategoriden
+  // başlayarak sırayla işlenir. Türkiye'de yeterli öneri varsa dünya aramasına
+  // hiç geçilmez (arama servisi dakikada ~10 istekle sınırlı). Tek bir isteğin
+  // hatası bölümü düşürmez.
   outer: for (const country of ['en:turkey', undefined]) {
-    for (const c of categories) {
+    if (picked.length >= WANT) break;
+    const pending = categories.map((c) => search(c, country));
+    pending.forEach((p) => p.catch(() => {}));
+    for (const request of pending) {
       if (picked.length >= WANT) break outer;
       try {
-        take(await search(c, country));
+        take(await request);
         anyOk = true;
+        if (picked.length) onProgress?.(picked.slice(0, WANT));
       } catch {
         // sıradaki kategoriyle devam
       }

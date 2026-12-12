@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon.tsx';
 import { ScoreChip, ScoreMark } from '../../components/ScoreMark.tsx';
@@ -273,6 +273,7 @@ function AdditiveRow({ code, name, level, note, source }: { code: string; name: 
 function Alternatives({ product, score }: { product: Product; score: ScoreResult }) {
   const [state, setState] = useState<Alternative[] | 'loading' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [partial, setPartial] = useState<Alternative[]>([]);
   const alreadyGood = score.band === 'excellent';
   const skip = !product.categories_tags?.length || alreadyGood;
 
@@ -280,7 +281,8 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
     if (skip) return;
     let alive = true;
     setState('loading');
-    findAlternatives(product, score, searchCategory)
+    setPartial([]);
+    findAlternatives(product, score, searchCategory, (found) => alive && setPartial(found))
       .then((list) => alive && setState(list))
       .catch(() => alive && setState('error'));
     return () => { alive = false; };
@@ -298,11 +300,14 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
   }
   if (skip) return null;
 
+  // Arama sürerken o ana kadar bulunanlar gösterilir.
+  const shown = state === 'loading' ? partial : state === 'error' ? [] : state;
+
   return (
     <Section title="Daha iyi alternatifler">
-      {state === 'loading' ? (
-        <View style={{ paddingVertical: space.xl }}><ActivityIndicator color={color.muted} /></View>
-      ) : state === 'error' || state.length === 0 ? (
+      {state === 'loading' && shown.length === 0 ? (
+        <SkeletonRow />
+      ) : state === 'error' || shown.length === 0 ? (
         <Card style={{ padding: space.lg }}>
           <Text style={type.body}>
             {state === 'error'
@@ -317,7 +322,7 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
         </Card>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingRight: space.xl }} style={{ marginRight: -space.xl }}>
-          {state.map(({ product: p, score: r }) => (
+          {shown.map(({ product: p, score: r }) => (
             <Pressable key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, puan ${r.total}`}>
               <View style={s.altImage}>
                 {p.image_front_small_url
@@ -329,9 +334,40 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
               <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}><ScoreChip total={r.total} band={r.band} /></View>
             </Pressable>
           ))}
+          {state === 'loading' && <SkeletonCard />}
         </ScrollView>
       )}
     </Section>
+  );
+}
+
+function SkeletonRow() {
+  return (
+    <View style={{ flexDirection: 'row', gap: space.md, overflow: 'hidden', marginRight: -space.xl }} accessibilityLabel="Alternatifler yükleniyor">
+      <SkeletonCard /><SkeletonCard /><SkeletonCard />
+    </View>
+  );
+}
+
+function SkeletonCard() {
+  const pulse = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.5, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  return (
+    <Animated.View style={[s.alt, { opacity: pulse }]}>
+      <View style={s.altImage} />
+      <View style={[s.bone, { width: '90%' }]} />
+      <View style={[s.bone, { width: '60%', marginTop: 6 }]} />
+      <View style={[s.bone, { width: 44, height: 22, borderRadius: radius.pill, marginTop: space.md }]} />
+    </Animated.View>
   );
 }
 
@@ -353,6 +389,7 @@ const s = StyleSheet.create({
   code: { fontFamily: font.bold, fontSize: 12, color: color.muted, width: 46, letterSpacing: 0.3 },
   note: { paddingHorizontal: space.lg, paddingBottom: space.lg, paddingLeft: space.lg + 46 + space.md },
   alt: { width: 148, padding: space.md, backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line },
+  bone: { height: 12, borderRadius: 4, backgroundColor: color.sunken },
   altImage: { height: 96, borderRadius: radius.sm, backgroundColor: color.paper, marginBottom: space.sm, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   footer: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start', marginTop: space.xxl, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
 });

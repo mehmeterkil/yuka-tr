@@ -1,4 +1,5 @@
 // Open Food Facts istemcisi. Veriler ODbL lisansıyla Open Food Facts katkıcılarına aittir.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 const BASE = 'https://world.openfoodfacts.org';
@@ -88,12 +89,25 @@ export async function fetchProduct(barcode: string): Promise<Product | null> {
 // Arama için yalnızca puanlama ve kart için gereken alanlar: yanıt küçük ve hızlı olsun.
 const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,nutriscore_grade,additives_tags,labels_tags';
 const searchCache = new Map<string, Promise<Product[]>>();
+const DISK_PREFIX = 'etiket.search.v1:';
+const DISK_TTL = 24 * 60 * 60 * 1000; // 1 gün
+
+async function fromDisk(url: string): Promise<Product[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(DISK_PREFIX + url);
+    if (!raw) return null;
+    const { at, products } = JSON.parse(raw) as { at: number; products: Product[] };
+    return Date.now() - at < DISK_TTL ? products : null;
+  } catch {
+    return null;
+  }
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Bir kategorideki ürünler, en çok okutulanlar önce. country verilirse yalnızca o ülkede satılanlar.
  * Open Food Facts arama servisi dakikada ~10 istekle sınırlı ve zaman zaman yavaş:
- * sonuçlar oturum boyunca önbelleğe alınır, başarısız istek bir kez tekrar denenir.
+ * sonuçlar cihazda 1 gün saklanır, başarısız istek bir kez tekrar denenir.
  */
 export function searchCategory(categoryTag: string, country?: string): Promise<Product[]> {
   const url =
@@ -102,9 +116,15 @@ export function searchCategory(categoryTag: string, country?: string): Promise<P
     `&sort_by=unique_scans_n&page_size=30&fields=${SEARCH_FIELDS}`;
   let pending = searchCache.get(url);
   if (!pending) {
-    pending = getJson<{ products?: Product[] }>(url, 20000)
-      .catch(() => sleep(2500).then(() => getJson<{ products?: Product[] }>(url, 20000)))
-      .then((d) => d.products ?? []);
+    const network = () =>
+      getJson<{ products?: Product[] }>(url, 20000)
+        .catch(() => sleep(2500).then(() => getJson<{ products?: Product[] }>(url, 20000)))
+        .then((d) => {
+          const products = d.products ?? [];
+          AsyncStorage.setItem(DISK_PREFIX + url, JSON.stringify({ at: Date.now(), products })).catch(() => {});
+          return products;
+        });
+    pending = fromDisk(url).then((cached) => cached ?? network());
     pending.catch(() => searchCache.delete(url));
     searchCache.set(url, pending);
   }
