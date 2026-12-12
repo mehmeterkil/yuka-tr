@@ -1,6 +1,7 @@
 // Open Food Facts istemcisi. Veriler ODbL lisansıyla Open Food Facts katkıcılarına aittir.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { fromSal, quote, salUrl, type SalResponse } from '../../supabase/functions/_shared/sal.ts';
 import { dbProduct } from './supabase.ts';
 
 const BASE = 'https://world.openfoodfacts.org';
@@ -33,7 +34,7 @@ export type { Nutriments, Product } from '../../supabase/functions/_shared/produ
 import type { Product } from '../../supabase/functions/_shared/product.ts';
 
 const headers: Record<string, string> =
-  Platform.OS === 'web' ? {} : { 'User-Agent': 'EtiketApp/0.1 (gelistirme surumu)' };
+  Platform.OS === 'web' ? {} : { 'User-Agent': 'NevarApp/0.1 (gelistirme surumu)' };
 
 async function getJson<T>(url: string, timeoutMs = 12000): Promise<T> {
   const ctrl = new AbortController();
@@ -56,9 +57,9 @@ export async function fetchProduct(barcode: string): Promise<Product | null> {
 }
 
 // Arama için yalnızca puanlama ve kart için gereken alanlar: yanıt küçük ve hızlı olsun.
-const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,nutriscore_grade,additives_tags,labels_tags';
+const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,selected_images,nutriscore_grade,additives,labels';
 const searchCache = new Map<string, Promise<Product[]>>();
-const DISK_PREFIX = 'etiket.search.v1:';
+const DISK_PREFIX = 'etiket.search.v2:';
 const DISK_TTL = 24 * 60 * 60 * 1000; // 1 gün
 
 async function fromDisk(url: string): Promise<Product[] | null> {
@@ -75,21 +76,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Bir kategorideki ürünler, en çok okutulanlar önce. country verilirse yalnızca o ülkede satılanlar.
- * Open Food Facts arama servisi dakikada ~10 istekle sınırlı ve zaman zaman yavaş:
+ * Open Food Facts'in yeni arama servisi (search-a-licious) kullanılır; zaman zaman yavaş olabilir:
  * sonuçlar cihazda 1 gün saklanır, başarısız istek bir kez tekrar denenir.
  */
 export function searchCategory(categoryTag: string, country?: string): Promise<Product[]> {
-  const url =
-    `${BASE}/api/v2/search?categories_tags=${encodeURIComponent(categoryTag)}` +
-    (country ? `&countries_tags=${country}` : '') +
-    `&sort_by=unique_scans_n&page_size=30&fields=${SEARCH_FIELDS}`;
+  const q = `categories:${quote(categoryTag)}` + (country ? ` AND countries:${quote(country)}` : '');
+  const url = salUrl(q, { sort: '-unique_scans_n', pageSize: 30, fields: SEARCH_FIELDS });
   let pending = searchCache.get(url);
   if (!pending) {
     const network = () =>
-      getJson<{ products?: Product[] }>(url, 20000)
-        .catch(() => sleep(2500).then(() => getJson<{ products?: Product[] }>(url, 20000)))
+      getJson<SalResponse>(url, 20000)
+        .catch(() => sleep(2500).then(() => getJson<SalResponse>(url, 20000)))
         .then((d) => {
-          const products = d.products ?? [];
+          const products = (d.hits ?? []).map(fromSal).filter((p) => p.code);
           AsyncStorage.setItem(DISK_PREFIX + url, JSON.stringify({ at: Date.now(), products })).catch(() => {});
           return products;
         });
