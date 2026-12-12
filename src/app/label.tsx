@@ -2,9 +2,10 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text.tsx';
 import { ScoreMark } from '../components/ScoreMark.tsx';
-import { Button, Card, PageHeader, Section } from '../components/ui.tsx';
+import { Backdrop, Button, Card, PageHeader, Section } from '../components/ui.tsx';
 import { LABEL_API, readLabel } from '../lib/label.ts';
 import { displayName } from '../lib/off.ts';
 import { scoreProduct, type ScoreResult } from '../lib/score.ts';
@@ -50,7 +51,9 @@ export default function LabelScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.paper }} contentContainerStyle={{ paddingBottom: space.xxxl }}>
+    <View style={{ flex: 1, backgroundColor: color.paper }}>
+    <Backdrop />
+    <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>
       <PageHeader close eyebrow={code ? `Barkod ${code}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
       <View style={{ paddingHorizontal: space.xl }}>
         <Text style={type.body}>
@@ -78,7 +81,7 @@ export default function LabelScreen() {
         )}
 
         {phase.kind === 'error' && (
-          <Card style={{ padding: space.lg, marginTop: space.xl, backgroundColor: color.warnSoft, borderColor: color.warnSoft }}>
+          <Card style={{ padding: space.lg, marginTop: space.xl, backgroundColor: color.warnSoft, borderColor: 'transparent' }}>
             <Text style={[type.body, { color: color.warn }]}>{phase.message}</Text>
           </Card>
         )}
@@ -94,9 +97,10 @@ export default function LabelScreen() {
         )}
       </View>
     </ScrollView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  frame: { height: 260, marginVertical: space.xl, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: color.line, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  frame: { height: 260, marginVertical: space.xl, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)', backgroundColor: 'rgba(255,255,255,0.04)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

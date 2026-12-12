@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon.tsx';
 import { ScoreChip, ScoreMark } from '../../components/ScoreMark.tsx';
-import { Button, Card, Divider, PageHeader, Section } from '../../components/ui.tsx';
+import { Text } from '../../components/Text.tsx';
+import { Backdrop, Button, Card, Divider, IconTile, PageHeader, Press, RoundButton, Section } from '../../components/ui.tsx';
 import type { RiskLevel } from '../../lib/additives.ts';
 import { findAlternatives, type Alternative } from '../../lib/alternatives.ts';
 import { displayBrand, displayName, fetchProduct, searchCategory, type Product } from '../../lib/off.ts';
@@ -13,7 +14,7 @@ import { checkProfile, type Flag } from '../../lib/profile.ts';
 import { METHOD_VERSION, scoreProduct, type ScoreResult } from '../../lib/score.ts';
 import { addToHistory, useProfile } from '../../lib/storage.ts';
 import { dbAlternatives, supabaseReady } from '../../lib/supabase.ts';
-import { color, font, radius, space, type, upper } from '../../lib/theme.ts';
+import { color, font, radius, space, type } from '../../lib/theme.ts';
 
 type State =
   | { kind: 'loading' }
@@ -58,8 +59,9 @@ export default function ProductScreen() {
   if (state.kind === 'loading') {
     return (
       <View style={s.fill}>
+        <Backdrop />
         <PageHeader back />
-        <View style={s.center}><ActivityIndicator color={color.accent} /></View>
+        <View style={s.center}><ActivityIndicator color={color.accent} size="large" /></View>
       </View>
     );
   }
@@ -68,6 +70,7 @@ export default function ProductScreen() {
     const missing = state.kind === 'missing';
     return (
       <View style={s.fill}>
+        <Backdrop />
         <PageHeader back eyebrow={`Barkod ${code}`} title={missing ? 'Bu ürün henüz kayıtlı değil.' : 'Bağlantı kurulamadı.'} />
         <View style={{ paddingHorizontal: space.xl }}>
           <Text style={type.body}>
@@ -86,25 +89,22 @@ export default function ProductScreen() {
 
   const { product, score } = state;
   const brand = displayBrand(product);
+  const name = displayName(product);
+  const share = () => {
+    const msg = score.total === null ? `${name}: puan hesaplanamadı` : `${name}: ${score.total}/100 (Etiket uygulaması)`;
+    Share.share({ message: msg }).catch(() => {});
+  };
 
   return (
-    <ScrollView style={s.fill} contentContainerStyle={{ paddingBottom: insets.bottom + space.xxxl }}>
-      <PageHeader back />
+    <View style={s.fill}>
+      <Backdrop />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space.xxxl }}>
+      <PageHeader back right={Platform.OS === 'web' ? undefined : <RoundButton icon="share" label="Paylaş" onPress={share} />} />
       <View style={s.body}>
-        <View style={s.identity}>
-          <View style={s.thumb}>
-            {product.image_front_url
-              ? <Image source={product.image_front_url} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} />
-              : <Icon name="leaf" size={28} color={color.muted} />}
-          </View>
-          <View style={{ flex: 1 }}>
-            {brand && <Text style={type.eyebrow}>{upper(brand)}</Text>}
-            <Text style={[type.heading, { marginTop: 2 }]} numberOfLines={3}>{displayName(product)}</Text>
-            {product.quantity && <Text style={[type.small, { marginTop: 4 }]}>{product.quantity}</Text>}
-          </View>
-        </View>
+        <Text style={type.eyebrow}>{[brand, product.quantity].filter(Boolean).join(' · ')}</Text>
+        <Text style={[type.title, { marginTop: 6 }]} numberOfLines={3} accessibilityRole="header">{name}</Text>
 
-        <View style={{ marginTop: space.xxl }}>
+        <View style={{ marginTop: space.xl }}>
           <ScoreMark total={score.total} band={score.band} />
           {score.total === null && (
             <Text style={[type.small, { marginTop: space.md }]}>
@@ -169,21 +169,20 @@ export default function ProductScreen() {
           <Icon name="info" size={18} color={color.muted} />
         </Pressable>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 function FlagRow({ flag }: { flag: Flag }) {
   const tone = flag.level === 'contains' ? color.poor : flag.level === 'mayContain' ? color.fair : color.warn;
-  const tag = flag.level === 'contains' ? 'İçerir' : flag.level === 'mayContain' ? 'İçerebilir' : 'Dikkat';
   return (
     <View style={s.row}>
-      <View style={[s.rail, { backgroundColor: tone }]} />
+      <IconTile name={flag.level === 'notice' ? 'drop' : 'alert'} tone={tone} />
       <View style={{ flex: 1 }}>
         <Text style={type.bodyStrong}>{flag.title}</Text>
-        <Text style={type.small}>{flag.detail}</Text>
+        <Text style={[type.small, { marginTop: 2 }]}>{flag.detail}</Text>
       </View>
-      <Text style={[s.tag, { color: tone }]}>{tag}</Text>
     </View>
   );
 }
@@ -305,7 +304,7 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
   const shown = state === 'loading' ? partial : state === 'error' ? [] : state;
 
   return (
-    <Section title="Daha iyi alternatifler">
+    <Section title="Daha iyi seçenekler">
       {state === 'loading' && shown.length === 0 ? (
         <SkeletonRow />
       ) : state === 'error' || shown.length === 0 ? (
@@ -324,16 +323,16 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingRight: space.xl }} style={{ marginRight: -space.xl }}>
           {shown.map(({ product: p, score: r }) => (
-            <Pressable key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, puan ${r.total}`}>
+            <Press key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, puan ${r.total}`}>
               <View style={s.altImage}>
                 {p.image_front_small_url
                   ? <Image source={p.image_front_small_url} style={StyleSheet.absoluteFill} contentFit="contain" />
                   : <Icon name="leaf" size={22} color={color.muted} />}
               </View>
-              <Text style={type.label} numberOfLines={2}>{displayName(p)}</Text>
+              <Text style={[type.bodyStrong, { fontSize: 17 }]} numberOfLines={2}>{displayName(p)}</Text>
               <Text style={[type.small, { marginTop: 2 }]} numberOfLines={1}>{displayBrand(p) ?? ' '}</Text>
-              <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}><ScoreChip total={r.total} band={r.band} /></View>
-            </Pressable>
+              <View style={{ marginTop: space.md, alignSelf: 'flex-start' }}><ScoreChip total={r.total} band={r.band} size="lg" /></View>
+            </Press>
           ))}
           {state === 'loading' && <SkeletonCard />}
         </ScrollView>
@@ -376,22 +375,17 @@ const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: color.paper },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: space.xl },
-  identity: { flexDirection: 'row', gap: space.lg, alignItems: 'center' },
-  thumb: { width: 84, height: 104, borderRadius: radius.md, backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14 },
-  rail: { width: 3, alignSelf: 'stretch', borderRadius: 2 },
-  tag: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.3 },
-  meter: { width: 72, height: 4, borderRadius: 2, backgroundColor: color.sunken, overflow: 'hidden' },
-  meterFill: { height: 4, backgroundColor: color.accent },
-  figure: { fontFamily: font.display, fontSize: 17, color: color.ink, minWidth: 48, textAlign: 'right' },
-  figureMax: { fontFamily: font.body, fontSize: 12, color: color.muted },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  levelText: { fontFamily: font.semibold, fontSize: 12 },
-  code: { fontFamily: font.bold, fontSize: 12, color: color.muted, width: 46, letterSpacing: 0.3 },
-  note: { paddingHorizontal: space.lg, paddingBottom: space.lg, paddingLeft: space.lg + 46 + space.md },
-  alt: { width: 148, padding: space.md, backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line },
-  bone: { height: 12, borderRadius: 4, backgroundColor: color.sunken },
-  altImage: { height: 96, borderRadius: radius.sm, backgroundColor: color.paper, marginBottom: space.sm, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  footer: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start', marginTop: space.xxl, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, paddingVertical: 16, minHeight: 64 },
+  meter: { width: 80, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  meterFill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
+  figure: { fontFamily: font.heavy, fontSize: 18, color: color.ink, minWidth: 52, textAlign: 'right' },
+  figureMax: { fontFamily: font.medium, fontSize: 13, color: color.muted },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  levelText: { fontFamily: font.bold, fontSize: 14 },
+  code: { fontFamily: font.heavy, fontSize: 14, color: color.muted, width: 52 },
+  note: { paddingHorizontal: 20, paddingBottom: space.lg, paddingLeft: 20 + 52 + 16 },
+  alt: { width: 190, padding: 16, backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  bone: { height: 14, borderRadius: 5, backgroundColor: color.raised },
+  altImage: { height: 72, borderRadius: 16, backgroundColor: color.raised, marginBottom: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  footer: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start', marginTop: space.xxl, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.1)' },
 });
-

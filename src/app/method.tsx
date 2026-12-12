@@ -1,5 +1,6 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Card, Divider, PageHeader, Section } from '../components/ui.tsx';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text.tsx';
+import { Backdrop, Card, Divider, PageHeader, Section } from '../components/ui.tsx';
 import { METHOD_VERSION } from '../lib/score.ts';
 import { color, font, space, type } from '../lib/theme.ts';
 
@@ -24,7 +25,9 @@ const BANDS = [
 
 export default function MethodScreen() {
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.paper }} contentContainerStyle={{ paddingBottom: space.xxxl }}>
+    <View style={{ flex: 1, backgroundColor: color.paper }}>
+    <Backdrop />
+    <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>
       <PageHeader close eyebrow={`Yöntem sürüm ${METHOD_VERSION}`} title="Puan nasıl hesaplanır?" />
       <View style={{ paddingHorizontal: space.xl }}>
         <Text style={type.body}>
@@ -72,12 +75,13 @@ export default function MethodScreen() {
         </Section>
       </View>
     </ScrollView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  part: { flexDirection: 'row', gap: space.lg, padding: space.lg },
-  pts: { fontFamily: font.display, fontSize: 28, color: color.accent, width: 40 },
-  band: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14 },
-  swatch: { width: 14, height: 14, borderRadius: 3 },
+  part: { flexDirection: 'row', gap: space.lg, padding: 20 },
+  pts: { fontFamily: font.heavy, fontSize: 28, color: color.accent, width: 44, letterSpacing: -1 },
+  band: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: 20, paddingVertical: 16 },
+  swatch: { width: 14, height: 14, borderRadius: 7 },
 });
