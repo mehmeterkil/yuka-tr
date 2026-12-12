@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon.tsx';
+import { Logo } from '../../components/Logo.tsx';
 import { ScoreChip } from '../../components/ScoreMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Backdrop, Button, IconTile, Press, RoundButton } from '../../components/ui.tsx';
@@ -138,7 +139,10 @@ export default function ScanScreen() {
 
 function Wordmark() {
   return (
-    <Text style={s.wordmark} accessibilityRole="header">etiket<Text style={{ color: color.accent }}>.</Text></Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Logo size={34} />
+      <Text style={s.wordmark} accessibilityRole="header">nevar</Text>
+    </View>
   );
 }
 

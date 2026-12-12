@@ -1,4 +1,4 @@
-# Etiket (geçici isim)
+# Nevar
 
 Türkiye için barkod okutarak gıda ürünlerinin sağlık puanını gösteren mobil uygulama.
 React Native (Expo SDK 58) + Expo Router. Ürün verisi: [Open Food Facts](https://world.openfoodfacts.org) (ODbL).

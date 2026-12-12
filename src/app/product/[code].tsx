@@ -91,7 +91,7 @@ export default function ProductScreen() {
   const brand = displayBrand(product);
   const name = displayName(product);
   const share = () => {
-    const msg = score.total === null ? `${name}: puan hesaplanamadı` : `${name}: ${score.total}/100 (Etiket uygulaması)`;
+    const msg = score.total === null ? `${name}: puan hesaplanamadı` : `${name}: ${score.total}/100 (Nevar uygulaması)`;
     Share.share({ message: msg }).catch(() => {});
   };
 

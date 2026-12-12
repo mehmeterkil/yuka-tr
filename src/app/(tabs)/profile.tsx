@@ -101,7 +101,7 @@ export default function ProfileScreen() {
               <Icon name="chevron" size={18} color={color.muted} />
             </Press>
             <Text style={[type.small, { marginTop: space.md, paddingHorizontal: 4 }]}>
-              Seçimleriniz yalnızca bu cihazda saklanır. Etiket tıbbi tavsiye vermez; alerji ve hastalıklarda ürün etiketini ve hekiminizin önerilerini esas alın.
+              Seçimleriniz yalnızca bu cihazda saklanır. Nevar tıbbi tavsiye vermez; alerji ve hastalıklarda ürün etiketini ve hekiminizin önerilerini esas alın.
             </Text>
           </Section>
         </View>

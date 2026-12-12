@@ -1,20 +1,20 @@
 {
   "expo": {
-    "name": "Etiket",
-    "slug": "etiket",
-    "scheme": "etiket",
+    "name": "Nevar",
+    "slug": "nevar",
+    "scheme": "nevar",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.etiket.app"
+      "bundleIdentifier": "com.nevar.app"
     },
     "android": {
-      "package": "com.etiket.app",
+      "package": "com.nevar.app",
       "adaptiveIcon": {
-        "backgroundColor": "#F4F1EA",
+        "backgroundColor": "#24282C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -30,7 +30,11 @@
       "expo-image",
       [
         "expo-splash-screen",
-        { "backgroundColor": "#F4F1EA", "image": "./assets/splash-icon.png", "imageWidth": 120 }
+        {
+          "backgroundColor": "#1E2226",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180
+        }
       ],
       [
         "expo-camera",
@@ -41,9 +45,14 @@
       ],
       [
         "expo-image-picker",
-        { "photosPermission": "Etiket fotoğrafını galeriden seçebilmeniz için gerekiyor." }
+        {
+          "photosPermission": "Etiket fotoğrafını galeriden seçebilmeniz için gerekiyor."
+        }
       ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    },
+    "backgroundColor": "#1E2226"
   }
 }
