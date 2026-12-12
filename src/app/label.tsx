@@ -51,7 +51,7 @@ export default function LabelScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.paper }} contentContainerStyle={{ paddingBottom: space.xxxl }}>
-      <PageHeader back eyebrow={code ? `Barkod ${code}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
+      <PageHeader close eyebrow={code ? `Barkod ${code}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
       <View style={{ paddingHorizontal: space.xl }}>
         <Text style={type.body}>
           İçindekiler listesini ve besin değerleri tablosunu net görünecek şekilde, düz açıyla çekin. Yazılar yapay zekâ ile okunur ve ürün puanlanır.

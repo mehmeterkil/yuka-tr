@@ -12,8 +12,9 @@ export function bandColor(band: Band | null) {
 
 export function ScoreMark({ total, band }: { total: number | null; band: Band | null }) {
   const c = bandColor(band);
+  const spoken = total === null ? 'Puan hesaplanamadı, veri eksik' : `Puan ${total} / 100, ${band ? BAND_LABEL[band] : ''}`;
   return (
-    <View>
+    <View accessible accessibilityLabel={spoken}>
       <View style={s.row}>
         <Text style={[s.number, { color: total === null ? color.muted : color.ink }]}>{total ?? '—'}</Text>
         <Text style={s.outOf}>/100</Text>

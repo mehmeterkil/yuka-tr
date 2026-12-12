@@ -34,7 +34,7 @@ export default function HistoryScreen() {
             </Pressable>
           }
           renderItem={({ item }) => (
-            <Pressable onPress={() => router.push({ pathname: '/product/[code]', params: { code: item.code } })} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
+            <Pressable onPress={() => router.push({ pathname: '/product/[code]', params: { code: item.code } })} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`${item.name}, puan ${item.total ?? 'yok'}`}>
               <View style={s.thumb}>
                 {item.image ? <Image source={item.image} style={StyleSheet.absoluteFill} contentFit="contain" /> : <Icon name="leaf" size={18} color={color.muted} />}
               </View>

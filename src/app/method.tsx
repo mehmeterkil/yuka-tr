@@ -25,7 +25,7 @@ const BANDS = [
 export default function MethodScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.paper }} contentContainerStyle={{ paddingBottom: space.xxxl }}>
-      <PageHeader back eyebrow={`Yöntem sürüm ${METHOD_VERSION}`} title="Puan nasıl hesaplanır?" />
+      <PageHeader close eyebrow={`Yöntem sürüm ${METHOD_VERSION}`} title="Puan nasıl hesaplanır?" />
       <View style={{ paddingHorizontal: space.xl }}>
         <Text style={type.body}>
           Her ürün 100 üzerinden puanlanır. Yöntemimiz açıktır ve burada eksiksiz yayınlanır.

@@ -89,7 +89,7 @@ export default function ScanScreen() {
 
       <View style={[s.top, { paddingTop: insets.top + space.md }]}>
         <Text style={s.wordmark}>Etiket</Text>
-        <Pressable onPress={() => setTorch((t) => !t)} style={[s.round, torch && { backgroundColor: color.paper }]} hitSlop={8}>
+        <Pressable onPress={() => setTorch((t) => !t)} style={[s.round, torch && { backgroundColor: color.paper }]} hitSlop={8} accessibilityRole="switch" accessibilityLabel="Fener" accessibilityState={{ checked: torch }}>
           <Icon name="torch" size={20} color={torch ? color.ink : color.paper} />
         </Pressable>
       </View>
@@ -99,7 +99,7 @@ export default function ScanScreen() {
       </View>
 
       <View style={s.sheet}>
-        <Pressable style={s.action} onPress={() => setManual(true)}>
+        <Pressable style={s.action} onPress={() => setManual(true)} accessibilityRole="button" accessibilityLabel="Barkodu elle gir">
           <Icon name="keyboard" size={20} />
           <View style={{ flex: 1 }}>
             <Text style={type.label}>Barkodu elle gir</Text>
@@ -108,7 +108,7 @@ export default function ScanScreen() {
           <Icon name="chevron" size={18} color={color.muted} />
         </Pressable>
         <View style={s.sep} />
-        <Pressable style={s.action} onPress={() => router.push('/label')}>
+        <Pressable style={s.action} onPress={() => router.push('/label')} accessibilityRole="button" accessibilityLabel="Etiketi fotoğrafla">
           <Icon name="camera" size={20} />
           <View style={{ flex: 1 }}>
             <Text style={type.label}>Etiketi fotoğrafla</Text>
@@ -136,7 +136,7 @@ function ManualEntry({ code, setCode, onSubmit, onClose }: {
       <View style={s.entry}>
         <View style={s.entryHead}>
           <Text style={type.heading}>Barkod numarası</Text>
-          <Pressable onPress={onClose} hitSlop={12}><Icon name="close" size={20} color={color.muted} /></Pressable>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kapat"><Icon name="close" size={20} color={color.muted} /></Pressable>
         </View>
         <TextInput
           value={code}
@@ -178,7 +178,7 @@ const s = StyleSheet.create({
   top: { position: 'absolute', left: 0, right: 0, paddingHorizontal: space.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wordmark: { fontFamily: font.displayItalic, fontSize: 26, color: color.paper, letterSpacing: -0.3 },
   wordmarkDark: { fontFamily: font.displayItalic, fontSize: 26, color: color.ink, letterSpacing: -0.3 },
-  round: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(244,241,234,0.4)', alignItems: 'center', justifyContent: 'center' },
+  round: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(244,241,234,0.4)', alignItems: 'center', justifyContent: 'center' },
   hintWrap: { position: 'absolute', left: 0, right: 0, top: '50%', marginTop: FRAME_H / 2 + space.lg, alignItems: 'center' },
   hint: { fontFamily: font.medium, fontSize: 14, color: color.paper, opacity: 0.9 },
   sheet: { position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, backgroundColor: color.surface, borderRadius: radius.lg },

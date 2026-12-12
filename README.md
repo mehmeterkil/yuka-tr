@@ -48,3 +48,14 @@ npm run typecheck  # TypeScript kontrolü
 - Etiket okuma sunucusu (Supabase Edge Function + yapay zekâ), `EXPO_PUBLIC_LABEL_API`
 - Uygulama adı, ikon ve görseller
 - Kalori takibi
+
+## Tasarım skill'leri (Claude Code)
+
+`.claude/skills/` altında, bu repoda çalışan Claude oturumlarının kullandığı açık kaynak tasarım rehberleri var:
+
+| Skill | Kaynak | Lisans | Ne için |
+|---|---|---|---|
+| frontend-design | anthropics/skills | Apache 2.0 | Jenerik görünümden kaçınan özgün arayüz yönü |
+| impeccable | pbakaus/impeccable | Apache 2.0 | "Yapay zekâ yapmış gibi" kalıplarını ve iOS/Android uyumunu denetleme |
+| ui-ux-pro-max | nextlevelbuilder/ui-ux-pro-max-skill | MIT | Renk paleti, yazı tipi eşleştirme, UX kuralları |
+| motion-design | LottieFiles/motion-design-skill | MIT | Animasyon zamanlaması ve hareket planı |

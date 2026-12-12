@@ -161,7 +161,7 @@ export default function ProductScreen() {
 
         <Alternatives product={product} score={score} />
 
-        <Pressable onPress={() => router.push('/method')} style={s.footer}>
+        <Pressable onPress={() => router.push('/method')} style={s.footer} accessibilityRole="link" accessibilityHint="Puan yöntemini aç">
           <Text style={[type.small, { flex: 1 }]}>
             Ürün verisi: Open Food Facts (ODbL). Puan, yayınlanan yöntemimizle hesaplanır; tıbbi tavsiye değildir.
           </Text>
@@ -247,7 +247,13 @@ const LEVEL_COLOR: Record<RiskLevel, string> = { 0: color.excellent, 1: color.go
 function AdditiveRow({ code, name, level, note, source }: { code: string; name: string; level: RiskLevel; note: string; source: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <Pressable onPress={() => setOpen((o) => !o)}>
+    <Pressable
+      onPress={() => setOpen((o) => !o)}
+      accessibilityRole="button"
+      accessibilityLabel={`${code} ${name}, ${LEVEL_TEXT[level]}`}
+      accessibilityHint="Açıklamayı göster"
+      accessibilityState={{ expanded: open }}
+    >
       <View style={s.row}>
         <Text style={s.code}>{code}</Text>
         <Text style={[type.body, { flex: 1, color: color.ink }]} numberOfLines={open ? undefined : 1}>{name}</Text>
@@ -312,7 +318,7 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingRight: space.xl }} style={{ marginRight: -space.xl }}>
           {state.map(({ product: p, score: r }) => (
-            <Pressable key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt}>
+            <Pressable key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, puan ${r.total}`}>
               <View style={s.altImage}>
                 {p.image_front_small_url
                   ? <Image source={p.image_front_small_url} style={StyleSheet.absoluteFill} contentFit="contain" />
