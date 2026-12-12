@@ -7,7 +7,8 @@ import { Icon } from '../../components/Icon.tsx';
 import { ScoreChip, ScoreMark } from '../../components/ScoreMark.tsx';
 import { Button, Card, Divider, PageHeader, Section } from '../../components/ui.tsx';
 import type { RiskLevel } from '../../lib/additives.ts';
-import { displayBrand, displayName, fetchCandidates, fetchProduct, type Product } from '../../lib/off.ts';
+import { findAlternatives, type Alternative } from '../../lib/alternatives.ts';
+import { displayBrand, displayName, fetchProduct, searchCategory, type Product } from '../../lib/off.ts';
 import { checkProfile, type Flag } from '../../lib/profile.ts';
 import { METHOD_VERSION, scoreProduct, type ScoreResult } from '../../lib/score.ts';
 import { addToHistory, useProfile } from '../../lib/storage.ts';
@@ -264,37 +265,37 @@ function AdditiveRow({ code, name, level, note, source }: { code: string; name: 
 }
 
 function Alternatives({ product, score }: { product: Product; score: ScoreResult }) {
-  const [items, setItems] = useState<{ p: Product; r: ScoreResult }[] | null>(null);
-  const category = product.categories_tags?.at(-1);
+  const [state, setState] = useState<Alternative[] | 'loading' | 'error'>('loading');
+  const hasCategory = !!product.categories_tags?.length;
+  const skip = !hasCategory || score.band === 'excellent';
 
   useEffect(() => {
-    if (!category || score.band === 'excellent') return;
+    if (skip) return;
     let alive = true;
-    fetchCandidates(category)
-      .then((list) => {
-        const seen = new Set<string>([product.code]);
-        const better = list
-          .filter((p) => p.code && !seen.has(p.code) && seen.add(p.code))
-          .map((p) => ({ p, r: scoreProduct(p) }))
-          .filter(({ r }) => r.total !== null && r.total > (score.total ?? 0) && r.total >= 50)
-          .sort((a, b) => (b.r.total ?? 0) - (a.r.total ?? 0))
-          .slice(0, 8);
-        if (alive) setItems(better);
-      })
-      .catch(() => alive && setItems([]));
+    setState('loading');
+    findAlternatives(product, score, searchCategory)
+      .then((list) => alive && setState(list))
+      .catch(() => alive && setState('error'));
     return () => { alive = false; };
-  }, [category, product.code, score.band, score.total]);
+  }, [product, score, skip]);
 
-  if (!category || score.band === 'excellent') return null;
-  if (items !== null && items.length === 0) return null;
+  if (skip) return null;
 
   return (
     <Section title="Daha iyi alternatifler">
-      {items === null ? (
+      {state === 'loading' ? (
         <View style={{ paddingVertical: space.xl }}><ActivityIndicator color={color.muted} /></View>
+      ) : state === 'error' || state.length === 0 ? (
+        <Card style={{ padding: space.lg }}>
+          <Text style={type.body}>
+            {state === 'error'
+              ? 'Alternatifler şu an yüklenemedi. Biraz sonra tekrar deneyin.'
+              : 'Bu kategoride belirgin şekilde daha iyi puan alan bir ürün henüz bulunamadı.'}
+          </Text>
+        </Card>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingRight: space.xl }} style={{ marginRight: -space.xl }}>
-          {items.map(({ p, r }) => (
+          {state.map(({ product: p, score: r }) => (
             <Pressable key={p.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: p.code } })} style={s.alt}>
               <View style={s.altImage}>
                 {p.image_front_small_url

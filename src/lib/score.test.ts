@@ -49,3 +49,24 @@ test('Nutri-Score E olan ürün en fazla 24 alır', () => {
   assert.equal(r.band, 'poor');
   assert.equal(r.capped, 'nutrition');
 });
+
+test('alternatifler: en özel kategoriden başlar, yalnızca belirgin şekilde daha iyileri alır', async () => {
+  const { findAlternatives } = await import('./alternatives.ts');
+  const current = { code: 'x', nutriscore_grade: 'e', categories_tags: ['en:spreads', 'en:sweet-spreads', 'en:hazelnut-spreads'] };
+  const db: Record<string, any[]> = {
+    'en:hazelnut-spreads': [
+      { code: 'a', product_name: 'Fındık ezmesi', nutriscore_grade: 'c' },
+      { code: 'b', product_name: 'Başka krema', nutriscore_grade: 'e' },
+    ],
+    'en:sweet-spreads': [{ code: 'c', product_name: 'Pekmez', nutriscore_grade: 'c' }, { code: 'a', product_name: 'Fındık ezmesi', nutriscore_grade: 'c' }],
+    'en:spreads': [{ code: 'd', product_name: 'Humus', nutriscore_grade: 'a' }],
+  };
+  const res = await findAlternatives(current, (await import('./score.ts')).scoreProduct(current), async (c) => db[c] ?? []);
+  assert.deepEqual(res.map((r) => r.product.code), ['a', 'c', 'd']);
+});
+
+test('alternatifler: arama tamamen başarısızsa hata verir', async () => {
+  const { findAlternatives } = await import('./alternatives.ts');
+  const p = { code: 'x', nutriscore_grade: 'e', categories_tags: ['en:spreads'] };
+  await assert.rejects(findAlternatives(p, (await import('./score.ts')).scoreProduct(p), async () => { throw new Error('cors'); }));
+});

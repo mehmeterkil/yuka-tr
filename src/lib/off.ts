@@ -85,17 +85,14 @@ export async function fetchProduct(barcode: string): Promise<Product | null> {
   return { ...data.product, code: data.product.code || barcode };
 }
 
-/** Aynı kategoriden aday ürünler. Önce Türkiye’de satılanlar, yetmezse tüm dünya. */
-export async function fetchCandidates(categoryTag: string): Promise<Product[]> {
-  const q = (country?: string) =>
+/** Bir kategorideki ürünler, en çok okutulanlar önce. country verilirse yalnızca o ülkede satılanlar. */
+export async function searchCategory(categoryTag: string, country?: string): Promise<Product[]> {
+  const url =
     `${BASE}/api/v2/search?categories_tags=${encodeURIComponent(categoryTag)}` +
     (country ? `&countries_tags=${country}` : '') +
-    `&page_size=40&fields=${PRODUCT_FIELDS.join(',')}`;
-  const local = await getJson<{ products?: Product[] }>(q('en:turkey'), 15000);
-  const products = local.products ?? [];
-  if (products.length >= 6) return products;
-  const world = await getJson<{ products?: Product[] }>(q(), 15000);
-  return [...products, ...(world.products ?? [])];
+    `&sort_by=unique_scans_n&page_size=50&fields=${PRODUCT_FIELDS.join(',')}`;
+  const data = await getJson<{ products?: Product[] }>(url, 15000);
+  return data.products ?? [];
 }
 
 export function displayName(p: Product): string {
