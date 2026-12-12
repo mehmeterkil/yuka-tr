@@ -57,7 +57,9 @@ Deno.serve(async (req) => {
     const r = await db('rpc/check_sync_token', { method: 'POST', body: JSON.stringify({ t: token }) });
     const ok = await readJson(r, 'jeton kontrolü');
     if (ok !== true) return fail('jeton', `kabul edilmedi (HTTP ${r.status}) ${JSON.stringify(ok).slice(0, 200)}`, 401);
-    [state] = await readJson(await db('sync_state?id=eq.1&select=next_page,done_at'), 'sync_state');
+    const rows = await readJson(await db('sync_state?id=eq.1&select=next_page,done_at'), 'sync_state');
+    if (!Array.isArray(rows)) return fail('sync_state okunamadı', JSON.stringify(rows).slice(0, 300));
+    state = rows[0];
   } catch (e) {
     return fail('veritabanı', e);
   }
