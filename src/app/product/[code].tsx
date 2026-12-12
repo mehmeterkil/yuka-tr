@@ -266,8 +266,9 @@ function AdditiveRow({ code, name, level, note, source }: { code: string; name: 
 
 function Alternatives({ product, score }: { product: Product; score: ScoreResult }) {
   const [state, setState] = useState<Alternative[] | 'loading' | 'error'>('loading');
-  const hasCategory = !!product.categories_tags?.length;
-  const skip = !hasCategory || score.band === 'excellent';
+  const [attempt, setAttempt] = useState(0);
+  const alreadyGood = score.band === 'excellent';
+  const skip = !product.categories_tags?.length || alreadyGood;
 
   useEffect(() => {
     if (skip) return;
@@ -277,8 +278,18 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
       .then((list) => alive && setState(list))
       .catch(() => alive && setState('error'));
     return () => { alive = false; };
-  }, [product, score, skip]);
+  }, [product, score, skip, attempt]);
 
+  if (alreadyGood) {
+    return (
+      <Section title="Alternatifler">
+        <Card style={{ padding: space.lg }}>
+          <Text style={type.bodyStrong}>Bu ürün zaten iyi bir seçim.</Text>
+          <Text style={[type.small, { marginTop: 2 }]}>75 ve üzeri puanla en iyi grupta yer alıyor.</Text>
+        </Card>
+      </Section>
+    );
+  }
   if (skip) return null;
 
   return (
@@ -289,9 +300,14 @@ function Alternatives({ product, score }: { product: Product; score: ScoreResult
         <Card style={{ padding: space.lg }}>
           <Text style={type.body}>
             {state === 'error'
-              ? 'Alternatifler şu an yüklenemedi. Biraz sonra tekrar deneyin.'
+              ? 'Alternatifler şu an yüklenemedi.'
               : 'Bu kategoride belirgin şekilde daha iyi puan alan bir ürün henüz bulunamadı.'}
           </Text>
+          {state === 'error' && (
+            <Pressable onPress={() => setAttempt((a) => a + 1)} hitSlop={8} style={{ marginTop: space.md }}>
+              <Text style={[type.label, { color: color.accent }]}>Tekrar dene</Text>
+            </Pressable>
+          )}
         </Card>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingRight: space.xl }} style={{ marginRight: -space.xl }}>

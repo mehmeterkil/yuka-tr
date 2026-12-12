@@ -88,3 +88,13 @@ test('alternatifler: aynı ürünün farklı kayıtları tek sayılır, markadan
   const res = await findAlternatives(p, (await import('./score.ts')).scoreProduct(p), async () => list);
   assert.deepEqual(res.map((r) => r.product.code), ['1', '3', '5']);
 });
+
+test('alternatifler: tek bir isteğin hatası bölümü düşürmez', async () => {
+  const { findAlternatives } = await import('./alternatives.ts');
+  const p = { code: 'x', nutriscore_grade: 'e', categories_tags: ['en:dairies', 'en:ayran'] };
+  const res = await findAlternatives(p, (await import('./score.ts')).scoreProduct(p), async (c) => {
+    if (c === 'en:ayran') throw new Error('HTTP 429');
+    return [{ code: 'k', product_name: 'Kefir', nutriscore_grade: 'a' }];
+  });
+  assert.deepEqual(res.map((r) => r.product.code), ['k']);
+});

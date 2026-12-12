@@ -85,14 +85,30 @@ export async function fetchProduct(barcode: string): Promise<Product | null> {
   return { ...data.product, code: data.product.code || barcode };
 }
 
-/** Bir kategorideki ürünler, en çok okutulanlar önce. country verilirse yalnızca o ülkede satılanlar. */
-export async function searchCategory(categoryTag: string, country?: string): Promise<Product[]> {
+// Arama için yalnızca puanlama ve kart için gereken alanlar: yanıt küçük ve hızlı olsun.
+const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,nutriscore_grade,additives_tags,labels_tags';
+const searchCache = new Map<string, Promise<Product[]>>();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Bir kategorideki ürünler, en çok okutulanlar önce. country verilirse yalnızca o ülkede satılanlar.
+ * Open Food Facts arama servisi dakikada ~10 istekle sınırlı ve zaman zaman yavaş:
+ * sonuçlar oturum boyunca önbelleğe alınır, başarısız istek bir kez tekrar denenir.
+ */
+export function searchCategory(categoryTag: string, country?: string): Promise<Product[]> {
   const url =
     `${BASE}/api/v2/search?categories_tags=${encodeURIComponent(categoryTag)}` +
     (country ? `&countries_tags=${country}` : '') +
-    `&sort_by=unique_scans_n&page_size=50&fields=${PRODUCT_FIELDS.join(',')}`;
-  const data = await getJson<{ products?: Product[] }>(url, 15000);
-  return data.products ?? [];
+    `&sort_by=unique_scans_n&page_size=30&fields=${SEARCH_FIELDS}`;
+  let pending = searchCache.get(url);
+  if (!pending) {
+    pending = getJson<{ products?: Product[] }>(url, 20000)
+      .catch(() => sleep(2500).then(() => getJson<{ products?: Product[] }>(url, 20000)))
+      .then((d) => d.products ?? []);
+    pending.catch(() => searchCache.delete(url));
+    searchCache.set(url, pending);
+  }
+  return pending;
 }
 
 export function displayName(p: Product): string {

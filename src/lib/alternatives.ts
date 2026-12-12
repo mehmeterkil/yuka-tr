@@ -53,28 +53,35 @@ export async function findAlternatives(product: Product, current: ScoreResult, s
   let anyOk = false;
   const seen = new Set<string>([product.code, sameProductKey(product)]);
   const perBrand = new Map<string, number>();
-  const take = (lists: PromiseSettledResult<Product[]>[]) => {
-    lists.forEach((res) => {
-      if (res.status !== 'fulfilled') return;
-      anyOk = true;
-      const better = res.value
-        .filter((p) => p.code && !seen.has(p.code) && (p.product_name_tr || p.product_name))
-        .map((p) => ({ product: p, score: scoreProduct(p) }))
-        .filter((a) => isBetter(a.score, current))
-        .sort((a, b) => (b.score.total ?? 0) - (a.score.total ?? 0));
-      for (const a of better) {
-        const key = sameProductKey(a.product);
-        const brand = key.split('|')[0];
-        if (seen.has(a.product.code) || seen.has(key) || (brand && (perBrand.get(brand) ?? 0) >= PER_BRAND)) continue;
-        seen.add(a.product.code).add(key);
-        perBrand.set(brand, (perBrand.get(brand) ?? 0) + 1);
-        picked.push(a);
-      }
-    });
+  const take = (products: Product[]) => {
+    const better = products
+      .filter((p) => p.code && !seen.has(p.code) && (p.product_name_tr || p.product_name))
+      .map((p) => ({ product: p, score: scoreProduct(p) }))
+      .filter((a) => isBetter(a.score, current))
+      .sort((a, b) => (b.score.total ?? 0) - (a.score.total ?? 0));
+    for (const a of better) {
+      const key = sameProductKey(a.product);
+      const brand = key.split('|')[0];
+      if (seen.has(a.product.code) || seen.has(key) || (brand && (perBrand.get(brand) ?? 0) >= PER_BRAND)) continue;
+      seen.add(a.product.code).add(key);
+      perBrand.set(brand, (perBrand.get(brand) ?? 0) + 1);
+      picked.push(a);
+    }
   };
 
-  take(await Promise.allSettled(categories.map((c) => search(c, 'en:turkey'))));
-  if (picked.length < WANT) take(await Promise.allSettled(categories.map((c) => search(c))));
+  // İstekler sırayla atılır ve yeterli öneri bulununca durulur; arama servisinin
+  // istek sınırına takılmamak için. Tek bir isteğin hatası bölümü düşürmez.
+  outer: for (const country of ['en:turkey', undefined]) {
+    for (const c of categories) {
+      if (picked.length >= WANT) break outer;
+      try {
+        take(await search(c, country));
+        anyOk = true;
+      } catch {
+        // sıradaki kategoriyle devam
+      }
+    }
+  }
   if (!anyOk) throw new Error('search-failed');
   return picked.slice(0, WANT);
 }
