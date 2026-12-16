@@ -13,13 +13,13 @@ import { displayBrand, displayName, fetchProduct, searchCategory, type Product }
 import { checkProfile, type Flag } from '../../lib/profile.ts';
 import { METHOD_VERSION, scoreProduct, type ScoreResult } from '../../lib/score.ts';
 import { addToHistory, useProfile } from '../../lib/storage.ts';
-import { dbAlternatives, supabaseReady } from '../../lib/supabase.ts';
+import { dbAlternatives, submissionStatus, supabaseReady } from '../../lib/supabase.ts';
 import { color, font, radius, space, type } from '../../lib/theme.ts';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'error' }
-  | { kind: 'missing' }
+  | { kind: 'missing'; pending: boolean }
   | { kind: 'ready'; product: Product; score: ScoreResult };
 
 export default function ProductScreen() {
@@ -35,7 +35,12 @@ export default function ProductScreen() {
     fetchProduct(code)
       .then((product) => {
         if (!alive) return;
-        if (!product) return setState({ kind: 'missing' });
+        if (!product) {
+          // Fotoğrafları daha önce gönderildiyse tekrar istenmez.
+          return submissionStatus(code)
+            .catch(() => null)
+            .then((st) => alive && setState({ kind: 'missing', pending: st === 'pending' || st === 'queued' }));
+        }
         const score = scoreProduct(product);
         setState({ kind: 'ready', product, score });
         addToHistory({
@@ -68,20 +73,25 @@ export default function ProductScreen() {
 
   if (state.kind !== 'ready') {
     const missing = state.kind === 'missing';
+    const pending = state.kind === 'missing' && state.pending;
     return (
       <View style={s.fill}>
         <Backdrop />
-        <PageHeader back eyebrow={`Barkod ${code}`} title={missing ? 'Bu ürün henüz kayıtlı değil.' : 'Bağlantı kurulamadı.'} />
+        <PageHeader back eyebrow={`Barkod ${code}`} title={pending ? 'Bu ürün ekleniyor.' : missing ? 'Bu ürün henüz kayıtlı değil.' : 'Bağlantı kurulamadı.'} />
         <View style={{ paddingHorizontal: space.xl }}>
           <Text style={type.body}>
-            {missing
-              ? 'Etiketin fotoğrafını çekerseniz içindekiler ve besin değerleri okunur, ürün puanlanır ve sonraki kullanıcılar için kaydedilir.'
-              : 'İnternet bağlantınızı kontrol edip tekrar deneyin.'}
+            {pending
+              ? 'Fotoğrafları alındı, ürün kısa sürede eklenecek. Biraz sonra tekrar bakın.'
+              : missing
+                ? 'Üç fotoğraf çekerek ekleyebilirsiniz: ön yüz, içindekiler ve besin tablosu. Ürün kısa sürede herkes için eklenir ve puanlanır.'
+                : 'İnternet bağlantınızı kontrol edip tekrar deneyin.'}
           </Text>
           <View style={{ height: space.xl }} />
-          {missing
-            ? <Button label="Etiketi fotoğrafla" icon="camera" onPress={() => router.replace({ pathname: '/label', params: { code } })} />
-            : <Button label="Tekrar dene" onPress={() => setAttempt((a) => a + 1)} />}
+          {pending
+            ? <Button label="Tekrar bak" variant="secondary" onPress={() => setAttempt((a) => a + 1)} />
+            : missing
+              ? <Button label="Ürünü ekle" icon="camera" onPress={() => router.replace({ pathname: '/label', params: { code } })} />
+              : <Button label="Tekrar dene" onPress={() => setAttempt((a) => a + 1)} />}
         </View>
       </View>
     );
