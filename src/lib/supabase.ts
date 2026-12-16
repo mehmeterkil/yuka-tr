@@ -41,3 +41,9 @@ export async function dbAlternatives(code: string): Promise<Product[]> {
   if (!supabaseReady) return [];
   return rest<Product[]>('rpc/alternatives_for', { method: 'POST', body: JSON.stringify({ p_code: code }) });
 }
+
+/** Eksik ürün için gönderilmiş fotoğrafların durumu: pending | queued | done | failed, yoksa null. */
+export async function submissionStatus(code: string): Promise<string | null> {
+  if (!supabaseReady) return null;
+  return rest<string | null>('rpc/submission_status', { method: 'POST', body: JSON.stringify({ p_code: code }) });
+}

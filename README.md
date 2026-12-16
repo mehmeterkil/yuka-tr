@@ -25,7 +25,7 @@ src/app/            Ekranlar (Expo Router)
   (tabs)/history.tsx Geçmiş
   (tabs)/profile.tsx Profil: alerji ve beslenme tercihleri
   product/[code].tsx Ürün sayfası: puan, profil uyarıları, besin değerleri, katkılar, alternatifler
-  label.tsx         Etiket fotoğrafından okuma (sunucu bağlanınca çalışır)
+  label.tsx         Eksik ürünü ekleme: 3 fotoğraf (cihazda küçültülür) gönderilir
   method.tsx        Puanlama yönteminin açık metni
 src/lib/
   score.ts          Puanlama motoru (60 besin + 30 katkı + 10 organik)
@@ -50,7 +50,9 @@ Gizli anahtarlar Supabase dışına hiç çıkmaz: aktarım ve etiket okuma Supa
 ```
 supabase/migrations/                   Şema ve alternatif sorgusu; aktarım zamanlayıcısı (pg_cron)
 supabase/functions/sync-products/      Türkiye ürünlerini OFF'tan parça parça aktarır
-supabase/functions/read-label/         Etiket fotoğrafını yapay zekâ ile okur
+supabase/functions/read-label/         Etiket fotoğrafını anında yapay zekâ ile okur (yayınlanmadı)
+supabase/functions/submit-product/     Eksik ürün fotoğraflarını alır, günlük sınırı uygular (ücretsiz)
+supabase/functions/process-submissions/ Fotoğrafları toplu (yarı fiyat) okur, ürünü ekler ve puanlar
 supabase/functions/_shared/            Puanlama, katkı tablosu, Nutri-Score (uygulamayla ortak)
 ```
 
@@ -61,6 +63,22 @@ npx supabase functions deploy sync-products --project-ref gzmtepbtwzyaoyblxfdz -
 ```
 Ardından Supabase panelinde SQL Editor'da `supabase/migrations/20261212010000_sync.sql` dosyasını çalıştırın.
 Aktarım her dakika birkaç sayfa ilerler; durumu `select * from sync_state;` ile görebilirsiniz.
+
+### Eksik ürün ekleme
+
+Ürün bulunamayınca kullanıcı ön yüz, içindekiler ve besin tablosunu çeker. Fotoğraflar cihazda
+1280 px / JPEG %60'a küçültülür (ürün başına birkaç yüz KB). Okuma 10 dakikada bir toplu yapılır
+(Anthropic Message Batches, yarı fiyat), sonuç çoğunlukla 1 saat içinde gelir. Her barkod bir kez okunur.
+Sınırlar (son 24 saat): cihaz başı 10, IP başı 20, toplam 300 gönderim (`submission_limit` fonksiyonu).
+
+Kurulum:
+1. Anthropic Console'da API anahtarı oluşturun ve **aylık harcama sınırı** koyun.
+2. Anahtarı yalnızca Supabase'e secret olarak ekleyin (Edge Functions > Secrets): `ANTHROPIC_API_KEY`.
+   GitHub'a, uygulamaya ya da sohbete yazmayın.
+3. `submit-product` ve `process-submissions` fonksiyonlarını `--no-verify-jwt` ile yayınlayın.
+4. SQL Editor'da `supabase/migrations/20261216000000_submissions.sql` dosyasını çalıştırın.
+
+Durum: `select code, status, error, created_at from product_submissions order by created_at desc;`
 
 ## Sonraki adımlar
 

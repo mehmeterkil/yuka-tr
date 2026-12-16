@@ -109,7 +109,7 @@ export default function ScanScreen() {
       <View style={s.panel} onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}>
         <View style={{ flexDirection: 'row', gap: space.md }}>
           <ActionCard icon="keyboard" title="Kodu yaz" hint="Okunmuyorsa" onPress={() => setManual(true)} />
-          <ActionCard icon="camera" title="Etiketi çek" hint="Kayıtlı değilse" onPress={() => router.push('/label')} />
+          <ActionCard icon="camera" title="Ürün ekle" hint="Kayıtlı değilse" onPress={() => router.push('/label')} />
         </View>
 
         {recent.length > 0 && (
