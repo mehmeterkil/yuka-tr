@@ -14,18 +14,21 @@ export function Mascot({ size = 220 }: { size?: number }) {
     let alive = true;
     const move = (toValue: number) =>
       Animated.timing(y, { toValue, duration: 450, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
-    const loop = Animated.loop(
-      Animated.sequence([Animated.delay(4000), move(64 * k), Animated.delay(600), move(0)]),
-    );
+    // Durdurulan döngü yeniden başlatılamaz; her seferinde yenisi kurulur.
+    let loop: Animated.CompositeAnimation | null = null;
     const apply = (reduced: boolean) => {
       if (!alive) return;
-      loop.stop();
+      loop?.stop();
       y.setValue(0);
-      if (!reduced) loop.start();
+      if (reduced) return;
+      loop = Animated.loop(
+        Animated.sequence([Animated.delay(4000), move(64 * k), Animated.delay(600), move(0)]),
+      );
+      loop.start();
     };
     AccessibilityInfo.isReduceMotionEnabled().then(apply).catch(() => {});
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', apply);
-    return () => { alive = false; loop.stop(); sub.remove(); };
+    return () => { alive = false; loop?.stop(); sub.remove(); };
   }, [k, y]);
 
   return (
