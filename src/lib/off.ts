@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { fromSal, quote, salUrl, type SalResponse } from '../../supabase/functions/_shared/sal.ts';
+import { HttpError, lookup } from './lookup.ts';
 import { dbProduct } from './supabase.ts';
 
 const BASE = 'https://world.openfoodfacts.org';
@@ -41,19 +42,30 @@ async function getJson<T>(url: string, timeoutMs = 12000): Promise<T> {
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(url, { headers, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new HttpError(res.status);
     return (await res.json()) as T;
   } finally {
     clearTimeout(t);
   }
 }
 
-/** Barkoda göre ürün getirir: önce Open Food Facts, yoksa kendi veritabanımız. Bulunamazsa null. */
+/** Barkoda göre ürün getirir: Open Food Facts, kendi veritabanımız, arama servisi. Hiçbirinde yoksa null. */
 export async function fetchProduct(barcode: string): Promise<Product | null> {
   const url = `${BASE}/api/v2/product/${encodeURIComponent(barcode)}.json?lc=tr&fields=${PRODUCT_FIELDS.join(',')}`;
-  const data = await getJson<{ status: number; product?: Product }>(url);
-  if (data.status !== 1 || !data.product) return dbProduct(barcode).catch(() => null);
-  return { ...data.product, code: data.product.code || barcode };
+  return lookup<Product>(
+    async () => {
+      const data = await getJson<{ status: number; product?: Product }>(url);
+      return data.status === 1 && data.product ? { ...data.product, code: data.product.code || barcode } : null;
+    },
+    [
+      () => dbProduct(barcode),
+      async () => {
+        const { hits } = await getJson<SalResponse>(salUrl(`code:${quote(barcode)}`, { pageSize: 1 }), 8000);
+        const found = hits?.[0] && fromSal(hits[0]);
+        return found?.code === barcode ? found : null;
+      },
+    ],
+  );
 }
 
 // Arama için yalnızca puanlama ve kart için gereken alanlar: yanıt küçük ve hızlı olsun.

@@ -9,6 +9,7 @@ import { Text } from '../../components/Text.tsx';
 import { Backdrop, Button, Card, Divider, IconTile, PageHeader, Press, RoundButton, Section } from '../../components/ui.tsx';
 import type { RiskLevel } from '../../lib/additives.ts';
 import { findAlternatives, type Alternative } from '../../lib/alternatives.ts';
+import { describeFailure, type Failure } from '../../lib/lookup.ts';
 import { displayBrand, displayName, fetchProduct, searchCategory, type Product } from '../../lib/off.ts';
 import { checkProfile, type Flag } from '../../lib/profile.ts';
 import { METHOD_VERSION, scoreProduct, type ScoreResult } from '../../lib/score.ts';
@@ -18,9 +19,15 @@ import { color, font, radius, space, type } from '../../lib/theme.ts';
 
 type State =
   | { kind: 'loading' }
-  | { kind: 'error' }
+  | { kind: 'error'; failure: Failure }
   | { kind: 'missing' }
   | { kind: 'ready'; product: Product; score: ScoreResult };
+
+const FAILURE_TEXT: Record<Failure['kind'], { title: string; body: string }> = {
+  offline: { title: 'Bağlantı kurulamadı.', body: 'İnternet bağlantınızı kontrol edip tekrar deneyin.' },
+  timeout: { title: 'Yanıt çok uzun sürdü.', body: 'Ürün veritabanı şu an yavaş. Birazdan tekrar deneyin.' },
+  server: { title: 'Ürün veritabanı yanıt vermiyor.', body: 'Sorun internetinizde değil. Birkaç dakika sonra tekrar deneyin.' },
+};
 
 export default function ProductScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
@@ -47,7 +54,7 @@ export default function ProductScreen() {
           scannedAt: Date.now(),
         });
       })
-      .catch(() => alive && setState({ kind: 'error' }));
+      .catch((e) => alive && setState({ kind: 'error', failure: describeFailure(e) }));
     return () => { alive = false; };
   }, [code, attempt]);
 
@@ -68,16 +75,20 @@ export default function ProductScreen() {
 
   if (state.kind !== 'ready') {
     const missing = state.kind === 'missing';
+    const problem = state.kind === 'error' ? FAILURE_TEXT[state.failure.kind] : null;
     return (
       <View style={s.fill}>
         <Backdrop />
-        <PageHeader back eyebrow={`Barkod ${code}`} title={missing ? 'Bu ürün henüz kayıtlı değil.' : 'Bağlantı kurulamadı.'} />
+        <PageHeader back eyebrow={`Barkod ${code}`} title={problem ? problem.title : 'Bu ürün henüz kayıtlı değil.'} />
         <View style={{ paddingHorizontal: space.xl }}>
           <Text style={type.body}>
             {missing
               ? 'Etiketin fotoğrafını çekerseniz içindekiler ve besin değerleri okunur, ürün puanlanır ve sonraki kullanıcılar için kaydedilir.'
-              : 'İnternet bağlantınızı kontrol edip tekrar deneyin.'}
+              : problem?.body}
           </Text>
+          {state.kind === 'error' && state.failure.kind === 'server' && (
+            <Text style={[type.small, { marginTop: space.sm }]}>Hata kodu: {state.failure.status}</Text>
+          )}
           <View style={{ height: space.xl }} />
           {missing
             ? <Button label="Etiketi fotoğrafla" icon="camera" onPress={() => router.replace({ pathname: '/label', params: { code } })} />
