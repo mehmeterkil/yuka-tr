@@ -21,7 +21,8 @@ React Native (Expo SDK 58) + Expo Router. Ürün verisi: [Open Food Facts](https
 
 ```
 src/app/            Ekranlar (Expo Router)
-  (tabs)/index.tsx  Barkod tarayıcı
+  (tabs)/index.tsx  Ana sayfa: maskot, barkod okutma, son okutulanlar
+  scan.tsx          Barkod tarayıcı
   (tabs)/history.tsx Geçmiş
   (tabs)/profile.tsx Profil: alerji ve beslenme tercihleri
   product/[code].tsx Ürün sayfası: puan, profil uyarıları, besin değerleri, katkılar, alternatifler

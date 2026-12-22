@@ -2,7 +2,7 @@
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 import { color } from '../lib/theme.ts';
 
-const BARS = [[337, 347], [357, 379], [387, 396], [408, 422], [430, 457], [467, 475], [487, 500], [508, 533], [545, 555], [564, 583], [593, 602], [611, 623]];
+export const BARS = [[337, 347], [357, 379], [387, 396], [408, 422], [430, 457], [467, 475], [487, 500], [508, 533], [545, 555], [564, 583], [593, 602], [611, 623]];
 
 export function Logo({ size = 32 }: { size?: number }) {
   return (

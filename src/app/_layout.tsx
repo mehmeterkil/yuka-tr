@@ -29,6 +29,7 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper }, animation: 'slide_from_right' }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="scan" options={{ animation: 'fade' }} />
         <Stack.Screen name="product/[code]" />
         <Stack.Screen name="label" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="method" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
