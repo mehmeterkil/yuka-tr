@@ -5,14 +5,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../components/Icon.tsx';
-import { Notice } from '../components/Notice.tsx';
+import { Notice, PreliminaryNotice } from '../components/Notice.tsx';
+import { ProfileFlags } from '../components/product/ProfileFlags.tsx';
 import { ScoreMark } from '../components/ScoreMark.tsx';
 import { Text } from '../components/Text.tsx';
 import { Backdrop, Button, PageHeader, Press, Section } from '../components/ui.tsx';
 import { isStoreBarcode, normalizeBarcode } from '../lib/barcode.ts';
 import { keepProduct, localCode } from '../lib/catalog.ts';
 import { LabelError, readLabel, type LabelProblem, type LabelResult, type Missing } from '../lib/label.ts';
-import { displayName, type Product } from '../lib/product.ts';
+import { displayName, isPreliminary, type Product } from '../lib/product.ts';
+import { checkProfile } from '../lib/profile.ts';
+import { useProfile } from '../lib/profileStore.ts';
 import { scoreProduct } from '../lib/score.ts';
 import { color, radius, space, type } from '../lib/theme.ts';
 
@@ -46,7 +49,8 @@ async function shrink(a: ImagePicker.ImagePickerAsset): Promise<Photo> {
 
 /** Okunan ürünün neden herkes için kaydedilmediği. */
 function savedText(result: LabelResult, barcode: string | null) {
-  if (result.saved) return 'Ürün kaydedildi. Bu barkodu okutan herkes artık görebilir.';
+  if (!isPreliminary(result.product)) return 'Bu ürün zaten kayıtlıymış, kayıttaki bilgiler gösteriliyor.';
+  if (result.saved) return 'Bu barkodu okutan herkes artık bu ön okumayı görebilir.';
   if (barcode && isStoreBarcode(barcode)) return 'Bu barkodu mağaza kendisi vermiş, başka yerde başka ürün olabilir. O yüzden yalnızca sizin telefonunuzda duruyor.';
   if (!barcode) return 'Barkod okutulmadığı için ürün yalnızca sizin telefonunuzda duruyor.';
   return result.missing.length ? 'Eksik okunan ürün herkes için kaydedilmez.' : 'Ürün şu an kaydedilemedi, yalnızca sizin telefonunuzda duruyor.';
@@ -95,9 +99,12 @@ export default function LabelScreen() {
     router.replace({ pathname: '/product/[code]', params: { code: shown.code } });
   };
 
+  const { profile, ready } = useProfile();
+
   const busy = phase.kind === 'reading';
   const result = phase.kind === 'done' ? phase.result : null;
   const score = result && scoreProduct(result.product);
+  const preliminary = !!result && isPreliminary(result.product);
 
   return (
     <View style={{ flex: 1, backgroundColor: color.paper }}>
@@ -123,10 +130,12 @@ export default function LabelScreen() {
 
           {phase.kind === 'error' && <Notice text={phase.message} />}
 
-          {result && score && (
+          {result && score && ready && (
             <Section title={displayName(result.product)}>
-              <ScoreMark total={score.total} band={score.band} />
+              {preliminary && <View style={{ marginBottom: space.lg }}><PreliminaryNotice /></View>}
+              <ScoreMark total={score.total} band={score.band} preliminary={preliminary} />
               {result.missing.map((m) => <Notice key={m} text={MISSING[m]} />)}
+              <ProfileFlags flags={checkProfile(result.product, profile)} preliminary={preliminary} />
               <Text style={[type.small, { marginTop: space.xl, marginBottom: space.md }]}>{savedText(result, barcode)}</Text>
               <Button label="Ürünü aç" onPress={() => openResult(result)} />
             </Section>

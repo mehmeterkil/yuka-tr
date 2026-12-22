@@ -92,6 +92,28 @@ test('uygunluk: içeriği bilinmeyen ürün alerjisi olana önerilmez', () => {
   assert.equal(suits({ code: '1', ...text('Su') }, profile), true);
 });
 
+test('ön okuma: etiketten okunan üründe alerjen görülmezse susmaz, "doğrulanmadı" der', () => {
+  const label = (p: Partial<Product>) => ({ source: 'label' as const, ...p });
+  const unverified = 'unknown: Alerjenler doğrulanmadı';
+  assert.deepEqual(flags(label(text('Su, şeker')), ['milk']), [unverified]);
+  assert.deepEqual(flags(label(text('Süt tozu')), ['milk', 'eggs']), ['contains: Süt ve laktoz', unverified]);
+  assert.deepEqual(flags(label({}), ['milk']), ['unknown: Alerjen bilgisi yok']);
+  assert.deepEqual(flags(label(text('Su, şeker')), []), []); // alerjisi olmayana ek uyarı yok
+  assert.deepEqual(flags({ source: 'off', ...text('Su, şeker') }, ['milk']), []);
+});
+
+test('ön okuma: alerjen "bildirilmiş" denmez, okunduğu söylenir', () => {
+  const detail = (source: 'off' | 'label') => checkProfile({ code: '1', source, allergens_tags: ['en:milk'] }, { sensitivities: ['milk'], diets: [] })[0].detail;
+  assert.match(detail('label'), /Etiketten okunan/);
+  assert.match(detail('off'), /bildirilmiş/);
+});
+
+test('ön okuma: doğrulanmamış ürün alerjisi olana önerilmez', () => {
+  const p = { code: '1', source: 'label' as const, ...text('Su') };
+  assert.equal(suits(p, { sensitivities: ['milk'], diets: [] }), false);
+  assert.equal(suits(p, { sensitivities: [], diets: [] }), true);
+});
+
 test('kayıtlı profil bozuksa uygulama çökmez', () => {
   const empty = { sensitivities: [], diets: [] };
   assert.deepEqual(parseProfile(null), empty);

@@ -1,7 +1,7 @@
 // Kişisel profil ve ürünün profile uygunluğu.
 import { findAlcohol, findAllergen, findAnimalProduct, findGelatin, findMeat, findPlainHam, findPork } from './ingredients.ts';
 import { formatNumber, levelOf, nutrient, perGlass } from './nutrients.ts';
-import { ingredientsText, isDrink, stripLang, type Product } from './product.ts';
+import { ingredientsText, isDrink, isPreliminary, stripLang, type Product } from './product.ts';
 
 export type Sensitivity = 'gluten' | 'milk' | 'eggs' | 'peanuts' | 'nuts' | 'soybeans' | 'sesame' | 'fish' | 'crustaceans';
 export type Diet = 'vegan' | 'vegetarian' | 'halal' | 'diabetes' | 'lowSalt';
@@ -105,18 +105,22 @@ function checkAllergens(p: Product, text: string, list: Sensitivity[], add: (l: 
   if (!list.length) return;
   const declared = new Set((p.allergens_tags ?? []).map(allergenOf));
   const traces = new Set((p.traces_tags ?? []).map(allergenOf));
+  const preliminary = isPreliminary(p);
 
   for (const s of list) {
     const mention = findAllergen(text, s);
-    if (declared.has(s)) add('contains', SENSITIVITY_LABEL[s], 'Alerjen olarak bildirilmiş.');
+    if (declared.has(s)) add('contains', SENSITIVITY_LABEL[s], preliminary ? 'Etiketten okunan alerjenler arasında.' : 'Alerjen olarak bildirilmiş.');
     else if (mention && !mention.trace) add('contains', SENSITIVITY_LABEL[s], `İçindekilerde geçiyor: “${mention.word}”.`);
     else if (traces.has(s) || mention) add('mayContain', SENSITIVITY_LABEL[s], 'Eser miktarda içerebilir.');
   }
   // Kayıtta ne içindekiler ne alerjen bilgisi varsa susmak "güvenli" gibi okunur.
   if (!text && !declared.size) {
     add('unknown', 'Alerjen bilgisi yok', 'Bu ürünün içindekiler listesi kayıtlı değil. Tüketmeden önce etiketini okuyun.');
+  } else if (preliminary) {
+    // Ön okumada görülmeyen alerjen "yok" demek değildir: yazı yanlış ya da eksik okunmuş olabilir.
+    add('unknown', 'Alerjenler doğrulanmadı', 'Burada görünmeyen bir alerjen üründe olabilir. Tüketmeden önce paketi okuyun.');
   }
 }
 
-/** Alternatif olarak önerilebilir mi? Alerjisi olan birine, içeriği bilinmeyen ürün de önerilmez. */
+/** Alternatif olarak önerilebilir mi? Alerjisi olan birine, içeriği bilinmeyen ya da doğrulanmamış ürün de önerilmez. */
 export const suits = (p: Product, profile: Profile) => checkProfile(p, profile).every((f) => f.level === 'notice');

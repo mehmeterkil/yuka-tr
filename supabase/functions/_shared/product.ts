@@ -11,7 +11,7 @@ export type Nutriments = Partial<{
   carbohydrates_100g: number;
 }>;
 
-/** off: Open Food Facts; label: kullanıcının etiket fotoğrafından yapay zekâ ile okundu. */
+/** off: Open Food Facts; label: en az bir bölümü kullanıcının etiket fotoğrafından yapay zekâ ile okundu (doğrulanmadı). */
 export type ProductSource = 'off' | 'label';
 
 export type Product = {
@@ -50,7 +50,7 @@ const union = (a?: string[], b?: string[]) => (a || b ? [...new Set([...(a ?? []
 /**
  * İki kaydı birleştirir: main'de olmayan alanlar extra'dan gelir (ör. etiketten okunan
  * ürünün fotoğrafı Open Food Facts'ten). Alerjenler birleştirilir: iki kaynaktan birinin
- * bildirdiği alerjen asla kaybolmaz.
+ * bildirdiği alerjen asla kaybolmaz. Etiketten okunan bilgi karıştıysa sonuç da "etiketten" sayılır.
  */
 export function mergeProducts(main: Product, extra: Product): Product {
   const filled = Object.fromEntries(
@@ -60,6 +60,7 @@ export function mergeProducts(main: Product, extra: Product): Product {
     ...extra,
     ...filled,
     code: main.code,
+    source: main.source === 'label' || extra.source === 'label' ? 'label' : main.source ?? extra.source,
     allergens_tags: union(main.allergens_tags, extra.allergens_tags),
     traces_tags: union(main.traces_tags, extra.traces_tags),
     // Uzun liste daha özeldir ("içecek > gazlı > kola"); alternatifler ona göre aranır.

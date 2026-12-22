@@ -26,11 +26,13 @@ src/app/                 Ekranlar (Expo Router)
   (tabs)/profile.tsx     Profil: alerji ve beslenme tercihleri
   scan.tsx               Barkod tarayıcı
   product/[code].tsx     Ürün sayfası
-  label.tsx              Etiket fotoğrafından okuma
+  label.tsx              Etiket fotoğrafından ön okuma (doğrulanmamış sonuç)
+  search.tsx             Ürünü adıyla arama (ücretsiz, kayıtsız)
   method.tsx             Puanlama yönteminin açık metni
 src/components/product/  Ürün sayfasının bölümleri (uyarılar, dağılım, besin, katkılar, öneriler, bildirim)
 src/lib/
   catalog.ts             Ürün getirme: kendi veritabanımız + Open Food Facts, olmazsa telefondaki kopya
+  search.ts              İsimle arama: telefon, kendi veritabanımız, Open Food Facts
   resolve.ts             Kaynaklar arasında seçim kuralı
   profile.ts             Alerji ve beslenme uyarıları
   ingredients.ts         İçindekiler metninde Türkçe arama

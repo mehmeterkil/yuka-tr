@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon.tsx';
-import { Notice } from '../../components/Notice.tsx';
+import { Notice, PreliminaryNotice } from '../../components/Notice.tsx';
 import { Additives } from '../../components/product/Additives.tsx';
 import { Alternatives } from '../../components/product/Alternatives.tsx';
 import { Breakdown } from '../../components/product/Breakdown.tsx';
@@ -16,25 +16,19 @@ import { Text } from '../../components/Text.tsx';
 import { Backdrop, Button, PageHeader, RoundButton } from '../../components/ui.tsx';
 import { useProduct } from '../../hooks/useProduct.ts';
 import { isLocalCode } from '../../lib/catalog.ts';
-import type { Failure } from '../../lib/http.ts';
-import { displayBrand, displayName, type Product } from '../../lib/product.ts';
+import { FAILURE_TEXT } from '../../lib/failureText.ts';
+import { displayBrand, displayName, isPreliminary, type Product } from '../../lib/product.ts';
 import { checkProfile, type Profile } from '../../lib/profile.ts';
 import { useProfile } from '../../lib/profileStore.ts';
 import type { ScoreResult } from '../../lib/score.ts';
 import { color, space, type } from '../../lib/theme.ts';
-
-const FAILURE_TEXT: Record<Failure['kind'], { title: string; body: string }> = {
-  offline: { title: 'Bağlantı kurulamadı.', body: 'İnternet bağlantınızı kontrol edip tekrar deneyin.' },
-  timeout: { title: 'Yanıt çok uzun sürdü.', body: 'Ürün veritabanı şu an yavaş. Birazdan tekrar deneyin.' },
-  server: { title: 'Ürün veritabanı yanıt vermiyor.', body: 'Sorun internetinizde değil. Birkaç dakika sonra tekrar deneyin.' },
-};
 
 const photographLabel = (code: string) => router.replace({ pathname: '/label', params: { code } });
 
 export default function ProductScreen() {
   const params = useLocalSearchParams<{ code: string; from?: string }>();
   const code = String(params.code);
-  const { state, retry } = useProduct(code, params.from !== 'alt');
+  const { state, retry } = useProduct(code, !params.from);
   // Profil okunmadan ürün gösterilmez: alerjisi olan biri bir an bile "uyarı yok" görmesin.
   const { profile, ready } = useProfile();
 
@@ -43,7 +37,7 @@ export default function ProductScreen() {
   if (state.kind === 'missing') {
     return (
       <MessagePage eyebrow={`Barkod ${code}`} title="Bu ürün henüz kayıtlı değil."
-        body="Etiketin fotoğrafını çekerseniz içindekiler ve besin değerleri okunur, ürün puanlanır ve sonraki kullanıcılar için kaydedilir."
+        body="Etiketinin fotoğrafını çekin, ön okuma sonucunu hemen görün. Kayıt olmanız gerekmez. Sonuç, bu barkodu okutan sonraki kullanıcılara da görünür."
         action={<Button label="Etiketi fotoğrafla" icon="camera" onPress={() => photographLabel(code)} />} />
     );
   }
@@ -86,10 +80,11 @@ function ProductPage({ product, score, offline, profile }: { product: Product; s
   const flags = useMemo(() => checkProfile(product, profile), [product, profile]);
   const name = displayName(product);
   const local = isLocalCode(product.code);
+  const preliminary = isPreliminary(product);
 
   const share = () => {
     const result = score.total === null ? 'puan hesaplanamadı' : `${score.total}/100`;
-    Share.share({ message: `${name}: ${result} (Nevar uygulaması)` }).catch(() => {});
+    Share.share({ message: `${name}: ${result} (${preliminary ? 'ön okuma, doğrulanmadı; ' : ''}Nevar uygulaması)` }).catch(() => {});
   };
 
   // Eksik kayıt: neyin eksik olduğu ve kullanıcının nasıl tamamlayabileceği.
@@ -114,9 +109,10 @@ function ProductPage({ product, score, offline, profile }: { product: Product; s
           </View>
 
           {offline && <Notice text="İnternete ulaşılamadı. Telefonunuzdaki son kayıt gösteriliyor." />}
+          {preliminary && <PreliminaryNotice />}
 
           <View style={{ marginTop: space.xl }}>
-            <ScoreMark total={score.total} band={score.band} />
+            <ScoreMark total={score.total} band={score.band} preliminary={preliminary} />
             {gap && <Text style={[type.small, { marginTop: space.md }]}>{gap}</Text>}
             {gap && !local && !offline && (
               <View style={{ marginTop: space.md }}>
@@ -125,18 +121,16 @@ function ProductPage({ product, score, offline, profile }: { product: Product; s
             )}
           </View>
 
-          <ProfileFlags flags={flags} />
+          <ProfileFlags flags={flags} preliminary={preliminary} />
           <Breakdown score={score} />
           <Nutrition product={product} />
-          <Additives score={score} />
+          <Additives score={score} preliminary={preliminary} />
           {!offline && <Alternatives product={product} score={score} profile={profile} />}
 
           <View style={s.footer}>
             <Pressable onPress={() => router.push('/method')} style={s.source} accessibilityRole="link" accessibilityHint="Puan yöntemini aç">
               <Text style={[type.small, { flex: 1 }]}>
-                {product.source === 'label'
-                  ? 'Bilgiler, etiket fotoğrafından yapay zekâ ile okundu; hata olabilir. '
-                  : 'Ürün verisi: Open Food Facts (ODbL). '}
+                {!preliminary && 'Ürün verisi: Open Food Facts (ODbL). '}
                 Puan, yayınlanan yöntemimizle hesaplanır; tıbbi tavsiye değildir.
               </Text>
               <Icon name="info" size={18} color={color.muted} />

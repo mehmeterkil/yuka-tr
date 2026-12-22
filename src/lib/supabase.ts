@@ -3,6 +3,7 @@
 // verilen verilere erişir (bkz. RLS). Gizli "secret/service_role" anahtar asla buraya yazılmaz.
 // .env ile farklı bir proje verilebilir; boş bırakılırsa uygulama yalnızca Open Food Facts kullanır.
 import { requestJson } from './http.ts';
+import { nameFilter } from './nameFilter.ts';
 import type { Product, ProductSource } from './product.ts';
 
 const URL = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://gzmtepbtwzyaoyblxfdz.supabase.co').replace(/\/$/, '');
@@ -31,6 +32,16 @@ export async function dbProduct(code: string): Promise<Product | null> {
     { headers: headers(), timeoutMs: 6000 },
   );
   return rows[0] ? { ...rows[0].data, source: rows[0].source } : null;
+}
+
+/** Adında ya da markasında bütün kelimeler geçen ürünler. Tablo zaten okumaya açıktır; sunucuda değişiklik gerekmez. */
+export async function dbSearch(words: string[]): Promise<Product[]> {
+  if (!supabaseReady) return [];
+  const rows = await requestJson<{ data: Product; source: ProductSource }[]>(
+    `${URL}/rest/v1/products?select=data,source&order=name.asc&limit=60&and=${encodeURIComponent(nameFilter(words))}`,
+    { headers: headers(), timeoutMs: 8000 },
+  );
+  return rows.map((r) => ({ ...r.data, source: r.source }));
 }
 
 /** Sunucuda tek sorguda hesaplanan alternatif adayları. */

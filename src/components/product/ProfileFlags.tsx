@@ -8,10 +8,10 @@ import { row } from './styles.ts';
 const TONE: Record<FlagLevel, string> = { contains: color.poor, unknown: color.warn, mayContain: color.fair, notice: color.warn };
 
 /** Kullanıcının alerji ve beslenme tercihlerine göre uyarılar. */
-export function ProfileFlags({ flags }: { flags: Flag[] }) {
+export function ProfileFlags({ flags, preliminary }: { flags: Flag[]; preliminary?: boolean }) {
   if (!flags.length) return null;
   return (
-    <Section title="Profilinize göre">
+    <Section title="Profilinize göre" aside={preliminary ? 'Ön okuma' : undefined}>
       <Card>
         {flags.map((f, i) => (
           <View key={f.title}>

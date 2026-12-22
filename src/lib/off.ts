@@ -32,6 +32,14 @@ export async function offSearchProduct(barcode: string): Promise<Product | null>
   return found?.code === barcode ? { ...found, source: 'off' } : null;
 }
 
+/** Adında ya da markasında kelimeler geçen ürünler, en uygun olan önce. country verilirse yalnızca o ülkede satılanlar. */
+export async function offSearchByName(words: string[], country?: string): Promise<Product[]> {
+  const plainWords = words.map((w) => (/^(and|or|not)$/i.test(w) ? w.toLowerCase() : w)); // büyük harflileri sorgu işlecidir
+  const q = [...plainWords, ...(country ? [`countries:${quote(country)}`] : [])].join(' AND ');
+  const { hits } = await requestJson<SalResponse>(salUrl(q, { pageSize: 40 }), { headers, timeoutMs: 12_000 });
+  return (hits ?? []).map((h): Product => ({ ...fromSal(h), source: 'off' }));
+}
+
 // Alternatifler için gereken alanlar: puan, kart ve kullanıcının profiliyle karşılaştırma.
 const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,nutriscore_grade,additives,labels,allergens,traces,ingredients_analysis_tags,ingredients_text,ingredients_text_tr,categories';
 const DAY = 24 * 60 * 60 * 1000;

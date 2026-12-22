@@ -14,9 +14,10 @@ export function bandColor(band: Band | null) {
 
 const native = Platform.OS !== 'web';
 
-export function ScoreMark({ total, band }: { total: number | null; band: Band | null }) {
+/** preliminary: puan doğrulanmamış bir etiket okumasından geliyor. */
+export function ScoreMark({ total, band, preliminary }: { total: number | null; band: Band | null; preliminary?: boolean }) {
   const c = bandColor(band);
-  const spoken = total === null ? 'Puan hesaplanamadı, veri eksik' : `Puan ${total} / 100, ${band ? BAND_LABEL[band] : ''}`;
+  const spoken = (preliminary ? 'Ön okuma, doğrulanmadı. ' : '') + (total === null ? 'Puan hesaplanamadı, veri eksik' : `Puan ${total} / 100, ${band ? BAND_LABEL[band] : ''}`);
   const progress = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
   const [barW, setBarW] = useState(0);
@@ -55,7 +56,7 @@ export function ScoreMark({ total, band }: { total: number | null; band: Band | 
 
       <View style={s.top}>
         <View>
-          <Text style={s.caption}>Sağlık puanı</Text>
+          <Text style={s.caption}>{preliminary ? 'Ön okuma puanı' : 'Sağlık puanı'}</Text>
           <View style={s.numberRow}>
             <Text style={[s.number, total === null && { color: color.muted }]}>{total === null ? '—' : shown}</Text>
             <Text style={s.outOf}> /100</Text>

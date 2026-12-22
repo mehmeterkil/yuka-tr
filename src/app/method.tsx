@@ -71,7 +71,7 @@ export default function MethodScreen() {
         </Section>
         <Section title="Kaynaklar">
           <Text style={type.body}>
-            Ürün bilgileri Open Food Facts topluluk veritabanından (ODbL lisansı) ve kullanıcıların çektiği etiket fotoğraflarından gelir. Katkı maddesi değerlendirmeleri EFSA bilimsel görüşleri, IARC monografları ve AB 1333/2008 sayılı Tüzük esas alınarak hazırlanır. Puanlar bilgilendirme amaçlıdır, tıbbi tavsiye değildir.
+            Ürün bilgileri Open Food Facts topluluk veritabanından (ODbL lisansı) ve kullanıcıların çektiği etiket fotoğraflarından gelir. Fotoğraftan okunan ürünlerde “Ön okuma” yazar; bu bilgiler doğrulanmamıştır. Katkı maddesi değerlendirmeleri EFSA bilimsel görüşleri, IARC monografları ve AB 1333/2008 sayılı Tüzük esas alınarak hazırlanır. Puanlar bilgilendirme amaçlıdır, tıbbi tavsiye değildir.
           </Text>
         </Section>
       </View>

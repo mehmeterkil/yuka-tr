@@ -10,6 +10,8 @@ export type HistoryItem = {
   brand?: string;
   total: number | null;
   scannedAt: number;
+  /** Etiketten okundu, doğrulanmadı. */
+  preliminary?: boolean;
 };
 
 const isItem = (v: unknown): v is HistoryItem => {

@@ -15,7 +15,7 @@ const LEVEL = [
 ] as const;
 const NOT_ASSESSED = { text: 'Bilgi yok', tone: color.muted };
 
-export function Additives({ score }: { score: ScoreResult }) {
+export function Additives({ score, preliminary }: { score: ScoreResult; preliminary?: boolean }) {
   const list = score.additiveList;
   return (
     <Section title="Katkı maddeleri" aside={list.length ? `${list.length} adet` : undefined}>
@@ -31,7 +31,9 @@ export function Additives({ score }: { score: ScoreResult }) {
       ) : (
         <Card style={{ padding: space.lg }}>
           <Text style={type.body}>
-            {score.additives === null ? 'İçindekiler listesi kayıtlı olmadığı için bilinmiyor.' : 'Katkı maddesi bulunmuyor.'}
+            {score.additives === null
+              ? 'İçindekiler listesi kayıtlı olmadığı için bilinmiyor.'
+              : preliminary ? 'Okunan listede katkı maddesi görülmedi.' : 'Katkı maddesi bulunmuyor.'}
           </Text>
         </Card>
       )}

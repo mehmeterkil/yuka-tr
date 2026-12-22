@@ -3,7 +3,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { color as palette } from '../lib/theme.ts';
 
 type Props = { name: IconName; size?: number; color?: string; strokeWidth?: number };
-export type IconName = 'scan' | 'history' | 'profile' | 'back' | 'chevron' | 'camera' | 'torch' | 'info' | 'check' | 'close' | 'leaf' | 'keyboard' | 'share' | 'alert' | 'drop' | 'shield' | 'wheat' | 'milk' | 'nut' | 'egg' | 'fish' | 'seed' | 'salt' | 'sprout' | 'text';
+export type IconName = 'scan' | 'history' | 'profile' | 'back' | 'chevron' | 'camera' | 'torch' | 'info' | 'check' | 'close' | 'leaf' | 'keyboard' | 'share' | 'alert' | 'drop' | 'shield' | 'wheat' | 'milk' | 'nut' | 'egg' | 'fish' | 'seed' | 'salt' | 'sprout' | 'text' | 'search';
 
 export function Icon({ name, size = 22, color = palette.ink, strokeWidth = 1.6 }: Props) {
   const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -98,6 +98,12 @@ export function Icon({ name, size = 22, color = palette.ink, strokeWidth = 1.6 }
         </>
       )}
       {name === 'sprout' && <Path d="M12 20v-8M12 12c0-3-2-5-6-5 0 3 2 5 6 5zm0 0c0-3.5 2.5-6 6.5-6 0 3.5-2.5 6-6.5 6z" {...p} />}
+      {name === 'search' && (
+        <>
+          <Circle cx="10.5" cy="10.5" r="6" {...p} />
+          <Path d="m15 15 4.5 4.5" {...p} />
+        </>
+      )}
       {name === 'text' && <Path d="M4 18 8.5 6h1L14 18M5.5 14h6.5M15 18l3-8h.6l3 8M16 15.5h4.4" {...p} />}
     </Svg>
   );

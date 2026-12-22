@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { findAlternatives, type Alternative } from '../../lib/alternatives.ts';
 import { searchCategory } from '../../lib/off.ts';
-import { displayBrand, displayName, type Product } from '../../lib/product.ts';
+import { displayBrand, displayName, isPreliminary, type Product } from '../../lib/product.ts';
 import type { Profile } from '../../lib/profile.ts';
 import type { ScoreResult } from '../../lib/score.ts';
 import { dbAlternatives, supabaseReady } from '../../lib/supabase.ts';
 import { color, radius, space, type } from '../../lib/theme.ts';
 import { Icon } from '../Icon.tsx';
 import { ScoreChip } from '../ScoreMark.tsx';
+import { detailLine } from '../ProductRow.tsx';
 import { Text } from '../Text.tsx';
 import { Card, Press, Section } from '../ui.tsx';
 
@@ -39,7 +40,7 @@ export function Alternatives({ product, score, profile }: { product: Product; sc
     return (
       <Section title="Alternatifler">
         <Card style={{ padding: space.lg }}>
-          <Text style={type.bodyStrong}>Bu ürün zaten iyi bir seçim.</Text>
+          <Text style={type.bodyStrong}>{isPreliminary(product) ? 'Ön okumaya göre iyi bir seçim.' : 'Bu ürün zaten iyi bir seçim.'}</Text>
           <Text style={[type.small, { marginTop: 2 }]}>75 ve üzeri puanla en iyi grupta yer alıyor.</Text>
         </Card>
       </Section>
@@ -80,14 +81,14 @@ function AlternativeCard({ product: p, score }: Alternative) {
   // from=alt: önerilerden açılan ürün "son okutulanlar"a yazılmaz.
   const open = () => router.push({ pathname: '/product/[code]', params: { code: p.code, from: 'alt' } });
   return (
-    <Press onPress={open} style={s.card} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, puan ${score.total}`}>
+    <Press onPress={open} style={s.card} accessibilityRole="button" accessibilityLabel={`${displayName(p)}, ${isPreliminary(p) ? 'ön okuma, ' : ''}puan ${score.total}`}>
       <View style={[s.image, !!p.image_front_small_url && { backgroundColor: '#F7F7F4' }]}>
         {p.image_front_small_url
           ? <Image source={p.image_front_small_url} style={StyleSheet.absoluteFill} contentFit="contain" />
           : <Icon name="leaf" size={22} color={color.muted} />}
       </View>
       <Text style={type.bodyStrong} numberOfLines={2}>{displayName(p)}</Text>
-      <Text style={[type.small, { marginTop: 2 }]} numberOfLines={1}>{displayBrand(p) ?? ' '}</Text>
+      <Text style={[type.small, { marginTop: 2 }]} numberOfLines={1}>{detailLine({ preliminary: isPreliminary(p) }, displayBrand(p)) || ' '}</Text>
       <View style={{ marginTop: space.md, alignSelf: 'flex-start' }}><ScoreChip total={score.total} band={score.band} size="lg" /></View>
     </Press>
   );

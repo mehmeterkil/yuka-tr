@@ -33,9 +33,12 @@ export default function HomeScreen() {
         <View style={{ marginTop: 26 }}>
           <Button label="Barkodu okut" icon="scan" onPress={() => router.push('/scan')} />
         </View>
+        <View style={{ marginTop: 10 }}>
+          <SmallButton label="Adıyla ara" icon="search" onPress={() => router.push('/search')} />
+        </View>
         <View style={s.secondary}>
-          <SmallButton label="Kodu yaz" icon="keyboard" onPress={() => setManual(true)} />
-          <SmallButton label="Etiketi çek" icon="camera" onPress={() => router.push('/label')} />
+          <View style={{ flex: 1 }}><SmallButton label="Kodu yaz" icon="keyboard" onPress={() => setManual(true)} /></View>
+          <View style={{ flex: 1 }}><SmallButton label="Etiketi çek" icon="camera" onPress={() => router.push('/label')} /></View>
         </View>
 
         {recent.length > 0 && (
@@ -60,12 +63,10 @@ export default function HomeScreen() {
 
 function SmallButton({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
   return (
-    <View style={{ flex: 1 }}>
-      <Press style={s.small} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-        <Icon name={icon} size={20} color={color.ink} strokeWidth={1.9} />
-        <Text style={s.smallText}>{label}</Text>
-      </Press>
-    </View>
+    <Press style={s.small} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      <Icon name={icon} size={20} color={color.ink} strokeWidth={1.9} />
+      <Text style={s.smallText}>{label}</Text>
+    </Press>
   );
 }
 

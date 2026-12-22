@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getProduct } from '../lib/catalog.ts';
 import { addToHistory } from '../lib/history.ts';
 import { describeFailure, type Failure } from '../lib/http.ts';
-import { displayBrand, displayName, type Product } from '../lib/product.ts';
+import { displayBrand, displayName, isPreliminary, type Product } from '../lib/product.ts';
 import { scoreProduct, type ScoreResult } from '../lib/score.ts';
 
 export type ProductState =
@@ -12,7 +12,7 @@ export type ProductState =
   | { kind: 'missing' }
   | { kind: 'ready'; product: Product; score: ScoreResult; offline: boolean };
 
-/** remember: ürün geçmişe eklensin mi? Öneriler arasından açılan ürün "okutulmuş" sayılmaz. */
+/** remember: ürün geçmişe eklensin mi? Öneriden ya da aramadan açılan ürün "okutulmuş" sayılmaz. */
 export function useProduct(code: string, remember: boolean) {
   const [state, setState] = useState<ProductState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -28,7 +28,7 @@ export function useProduct(code: string, remember: boolean) {
         const score = scoreProduct(product);
         setState({ kind: 'ready', product, score, offline });
         if (remember) {
-          addToHistory({ code: product.code, name: displayName(product), brand: displayBrand(product), total: score.total, scannedAt: Date.now() });
+          addToHistory({ code: product.code, name: displayName(product), brand: displayBrand(product), total: score.total, scannedAt: Date.now(), preliminary: isPreliminary(product) });
         }
       },
       (e) => { if (alive) setState({ kind: 'error', failure: describeFailure(e) }); },

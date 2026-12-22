@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseReading, toProduct } from '../supabase/functions/_shared/label.ts';
 import { mergeProducts } from '../supabase/functions/_shared/product.ts';
 import { toRow } from '../supabase/functions/_shared/row.ts';
+import { isPreliminary } from '../src/lib/product.ts';
 import { scoreProduct } from '../src/lib/score.ts';
 
 const raw = (x: object = {}) => ({
@@ -44,6 +45,13 @@ test('birleştirme: eksikler tamamlanır, bildirilen alerjen kaybolmaz', () => {
     { code: '1', product_name_tr: 'OFF', image_front_url: 'foto', allergens_tags: ['en:milk'], source: 'off' },
   );
   assert.deepEqual([m.product_name_tr, m.image_front_url, m.allergens_tags, m.source], ['Etiketten', 'foto', ['en:milk'], 'label']);
+});
+
+test('birleştirme: etiketten okunan bilgi karıştıysa ürün doğrulanmış görünmez', () => {
+  const off = { code: '1', product_name: 'OFF', source: 'off' as const };
+  const label = { code: '1', ingredients_text_tr: 'su', source: 'label' as const };
+  assert.deepEqual([mergeProducts(off, label), mergeProducts(label, off), mergeProducts(off, off)].map(isPreliminary), [true, true, false]);
+  assert.equal(isPreliminary(read().product), true);
 });
 
 test('birleştirme: ayrıntılı kategori listesi korunur', () => {
