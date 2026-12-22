@@ -63,6 +63,18 @@ npx supabase functions deploy sync-products --project-ref gzmtepbtwzyaoyblxfdz -
 Ardından Supabase panelinde SQL Editor'da `supabase/migrations/20261212010000_sync.sql` dosyasını çalıştırın.
 Aktarım her dakika birkaç sayfa ilerler; durumu `select * from sync_state;` ile görebilirsiniz.
 
+### Etiket okuma (read-label)
+
+1. Supabase paneli → Edge Functions → Secrets: `ANTHROPIC_API_KEY` ekleyin (Claude Console'dan alınır; koda ya da sohbete yazılmaz).
+2. Fonksiyonu yayınlayın:
+   ```bash
+   npx supabase login
+   npx supabase functions deploy read-label --project-ref gzmtepbtwzyaoyblxfdz --no-verify-jwt
+   ```
+
+Fonksiyon şu an herkese açık adresten çağrılabiliyor. Mağazaya çıkmadan önce kullanıcı başına sınır eklenmeli;
+o zamana kadar Claude Console'da düşük bir harcama sınırı belirleyin.
+
 ## Sonraki adımlar
 
 - Kullanıcı hesabı ve cihazlar arası profil/geçmiş eşitleme

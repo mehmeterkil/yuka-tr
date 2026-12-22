@@ -1,106 +1,140 @@
 import { Image } from 'expo-image';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from '../components/Text.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { ScoreMark } from '../components/ScoreMark.tsx';
-import { Backdrop, Button, Card, PageHeader, Section } from '../components/ui.tsx';
-import { LABEL_API, readLabel } from '../lib/label.ts';
+import { Text } from '../components/Text.tsx';
+import { Backdrop, Button, Card, PageHeader, Press, Section } from '../components/ui.tsx';
+import { LabelError, readLabel, type LabelProblem, type LabelResult, type Missing } from '../lib/label.ts';
 import { displayName } from '../lib/off.ts';
-import { scoreProduct, type ScoreResult } from '../lib/score.ts';
+import { scoreProduct } from '../lib/score.ts';
 import { color, radius, space, type } from '../lib/theme.ts';
 
-type Phase =
-  | { kind: 'idle' }
-  | { kind: 'reading' }
-  | { kind: 'done'; name: string; score: ScoreResult }
-  | { kind: 'error'; message: string };
+type Photo = { uri: string; base64: string };
+type Phase = { kind: 'idle' } | { kind: 'reading' } | { kind: 'done'; result: LabelResult } | { kind: 'error'; message: string };
 
-const PICK: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, base64: true };
+const PICK: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+const LONG_EDGE = 2000; // küçük etiket yazısı okunur kalır, gönderim hızlı olur
+
+const PROBLEM: Record<LabelProblem, string> = {
+  setup: 'Etiket okuma sunucusu henüz kurulmadı. Sorun fotoğrafınızda değil.',
+  no_label_text: 'Fotoğrafta içindekiler ya da besin tablosu görünmüyor. Ürünü çevirip yazıların olduğu yüzü çekin.',
+  blurry: 'Yazılar okunmuyor. Biraz yaklaşın, parlamayan bir ışıkta tekrar çekin.',
+  server: 'Okuma servisi şu an yanıt vermiyor. Sorun fotoğrafınızda değil, birazdan tekrar deneyin.',
+  offline: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
+  timeout: 'Okuma çok uzun sürdü. Tekrar deneyin.',
+};
+const MISSING: Record<Missing, string> = {
+  ingredients: 'İçindekiler listesi okunamadı. Bu listeyi yakından çekip tekrar okutun.',
+  nutrition: 'Besin tablosu eksik okundu, bu yüzden puan hesaplanamadı. Tabloyu yakından çekip tekrar okutun.',
+};
+
+async function shrink(a: ImagePicker.ImagePickerAsset): Promise<Photo> {
+  const ctx = ImageManipulator.manipulate(a.uri);
+  if (Math.max(a.width, a.height) > LONG_EDGE) ctx.resize(a.width >= a.height ? { width: LONG_EDGE } : { height: LONG_EDGE });
+  const out = await (await ctx.renderAsync()).saveAsync({ base64: true, compress: 0.8, format: SaveFormat.JPEG });
+  if (!out.base64) throw new Error('base64');
+  return { uri: out.uri, base64: out.base64 };
+}
 
 export default function LabelScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [ingredients, setIngredients] = useState<Photo | null>(null);
+  const [nutrition, setNutrition] = useState<Photo | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const photos = [ingredients, nutrition].filter((p): p is Photo => !!p);
 
-  const take = async (fromLibrary: boolean) => {
-    const res = fromLibrary
-      ? await ImagePicker.launchImageLibraryAsync(PICK)
-      : await ImagePicker.launchCameraAsync(PICK);
-    if (!res.canceled && res.assets[0]) {
-      setPhoto(res.assets[0]);
+  const take = async (set: (p: Photo) => void, fromLibrary: boolean) => {
+    try {
+      if (!fromLibrary && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        return setPhase({ kind: 'error', message: 'Fotoğraf çekmek için telefon ayarlarından kameraya izin verin.' });
+      }
+      const res = fromLibrary ? await ImagePicker.launchImageLibraryAsync(PICK) : await ImagePicker.launchCameraAsync(PICK);
+      if (res.canceled || !res.assets[0]) return;
+      set(await shrink(res.assets[0]));
       setPhase({ kind: 'idle' });
+    } catch {
+      setPhase({ kind: 'error', message: 'Fotoğraf açılamadı. Tekrar deneyin.' });
     }
   };
 
   const analyse = async () => {
-    if (!photo?.base64) return;
     setPhase({ kind: 'reading' });
     try {
-      const product = await readLabel(photo.base64, code);
-      setPhase({ kind: 'done', name: displayName(product), score: scoreProduct(product) });
+      setPhase({ kind: 'done', result: await readLabel(photos.map((p) => p.base64), code) });
     } catch (e) {
-      setPhase({
-        kind: 'error',
-        message: (e as Error).message === 'not-configured'
-          ? 'Etiket okuma sunucusu henüz bağlanmadı (Supabase ayarları eksik).'
-          : 'Etiket okunamadı. Daha net ve düz bir fotoğrafla tekrar deneyin.',
-      });
+      setPhase({ kind: 'error', message: PROBLEM[e instanceof LabelError ? e.problem : 'server'] });
     }
   };
 
+  const busy = phase.kind === 'reading';
+  const result = phase.kind === 'done' ? phase.result : null;
+  const score = result && scoreProduct(result.product);
+
   return (
     <View style={{ flex: 1, backgroundColor: color.paper }}>
-    <Backdrop />
-    <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>
-      <PageHeader close eyebrow={code ? `Barkod ${code}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
-      <View style={{ paddingHorizontal: space.xl }}>
-        <Text style={type.body}>
-          İçindekiler listesini ve besin değerleri tablosunu net görünecek şekilde, düz açıyla çekin. Yazılar yapay zekâ ile okunur ve ürün puanlanır.
-        </Text>
+      <Backdrop />
+      <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>
+        <PageHeader close eyebrow={code ? `Barkod ${code}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
+        <View style={{ paddingHorizontal: space.xl }}>
+          <Text style={type.body}>Yazıların olduğu yüzü yakından çekin. İkisi yan yanaysa tek fotoğraf yeterli.</Text>
 
-        <View style={s.frame}>
-          {photo
-            ? <Image source={photo.uri} style={StyleSheet.absoluteFill} contentFit="cover" />
-            : <Text style={[type.small, { textAlign: 'center' }]}>İçindekiler ve besin tablosu{'\n'}bu alanda görünecek</Text>}
+          <View style={s.slots}>
+            <Slot title="İçindekiler" photo={ingredients} disabled={busy} onCamera={() => take(setIngredients, false)} onLibrary={() => take(setIngredients, true)} />
+            <Slot title="Besin tablosu" photo={nutrition} disabled={busy} onCamera={() => take(setNutrition, false)} onLibrary={() => take(setNutrition, true)} />
+          </View>
+
+          {photos.length > 0 && !result?.saved && <Button label="Etiketi oku" onPress={analyse} loading={busy} />}
+
+          {phase.kind === 'error' && <Notice text={phase.message} />}
+
+          {result && score && (
+            <Section title={displayName(result.product)}>
+              <ScoreMark total={score.total} band={score.band} />
+              {result.missing.map((m) => <Notice key={m} text={MISSING[m]} />)}
+              {result.saved && (
+                <View style={{ marginTop: space.xl }}>
+                  <Text style={[type.small, { marginBottom: space.md }]}>Ürün kaydedildi. Bu barkodu okutan herkes artık görebilir.</Text>
+                  <Button label="Ürünü aç" onPress={() => router.replace({ pathname: '/product/[code]', params: { code: result.product.code } })} />
+                </View>
+              )}
+            </Section>
+          )}
         </View>
-
-        {!photo ? (
-          <>
-            <Button label="Fotoğraf çek" icon="camera" onPress={() => take(false)} />
-            <View style={{ height: space.md }} />
-            <Button label="Galeriden seç" variant="secondary" onPress={() => take(true)} />
-          </>
-        ) : (
-          <>
-            <Button label="Etiketi oku" onPress={analyse} loading={phase.kind === 'reading'} />
-            <View style={{ height: space.md }} />
-            <Button label="Yeniden çek" variant="secondary" onPress={() => take(false)} />
-          </>
-        )}
-
-        {phase.kind === 'error' && (
-          <Card style={{ padding: space.lg, marginTop: space.xl, backgroundColor: color.warnSoft, borderColor: 'transparent' }}>
-            <Text style={[type.body, { color: color.warn }]}>{phase.message}</Text>
-          </Card>
-        )}
-
-        {phase.kind === 'done' && (
-          <Section title={phase.name}>
-            <ScoreMark total={phase.score.total} band={phase.score.band} />
-          </Section>
-        )}
-
-        {!LABEL_API && (
-          <Text style={[type.small, { marginTop: space.xl }]}>Geliştirme sürümü: okuma sunucusu yapılandırılmadı.</Text>
-        )}
-      </View>
-    </ScrollView>
+      </ScrollView>
     </View>
   );
 }
 
+function Slot({ title, photo, disabled, onCamera, onLibrary }: { title: string; photo: Photo | null; disabled: boolean; onCamera: () => void; onLibrary: () => void }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Press disabled={disabled} onPress={onCamera} style={s.slot} accessibilityRole="button" accessibilityLabel={`${title}: ${photo ? 'yeniden çek' : 'fotoğraf çek'}`}>
+        {photo
+          ? <Image source={photo.uri} style={StyleSheet.absoluteFill} contentFit="cover" />
+          : <Icon name="camera" size={26} color={color.accent} strokeWidth={1.9} />}
+      </Press>
+      <Text style={[type.label, { marginTop: space.sm, textAlign: 'center' }]}>{title}</Text>
+      <Press disabled={disabled} haptic={false} onPress={onLibrary} style={s.library} accessibilityRole="button" accessibilityLabel={`${title}: galeriden seç`}>
+        <Text style={type.small}>Galeriden seç</Text>
+      </Press>
+    </View>
+  );
+}
+
+function Notice({ text }: { text: string }) {
+  return (
+    <Card style={{ padding: space.lg, marginTop: space.lg, backgroundColor: color.warnSoft, borderColor: 'transparent' }}>
+      <Text style={[type.body, { color: color.warn }]}>{text}</Text>
+    </Card>
+  );
+}
+
 const s = StyleSheet.create({
-  frame: { height: 260, marginVertical: space.xl, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)', backgroundColor: 'rgba(255,255,255,0.04)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  slots: { flexDirection: 'row', gap: space.md, marginTop: space.xl, marginBottom: space.md },
+  slot: { height: 200, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  library: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

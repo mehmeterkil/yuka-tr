@@ -87,6 +87,12 @@ export function scoreProduct(p: Product): ScoreResult {
   return { total, band: bandFor(total), nutrition, additives, organic, additiveList, capped, isOrganic: organic > 0 };
 }
 
+/** Süt ve süt ağırlıklı içecekler Nutri-Score'da genel gıda sayılır. */
+function isBeverage(p: Product): boolean {
+  const c = p.categories_tags ?? [];
+  return c.includes('en:beverages') && !c.includes('en:dairies') && !c.includes('en:milks');
+}
+
 function estimateGrade(p: Product): string | undefined {
   const n = p.nutriments;
   if (!n) return undefined;
@@ -97,5 +103,6 @@ function estimateGrade(p: Product): string | undefined {
     salt: n.salt_100g,
     fiber: n.fiber_100g,
     proteins: n.proteins_100g,
+    beverage: isBeverage(p),
   }) ?? undefined;
 }
