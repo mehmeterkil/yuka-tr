@@ -97,6 +97,19 @@ async function savePage(hits: Record<string, unknown>[]): Promise<number> {
     const kept = await db<{ code: string }[]>('etiket kayıtları', `products?source=eq.label&select=code&code=in.(${partial.join(',')})`);
     for (const { code } of kept) rows.delete(code);
   }
+  // Yanıtta fotoğraf yoksa kayıtlı fotoğraf korunur.
+  const noImage = [...rows.values()].filter((r) => !r.data.image_front_url).map((r) => r.code);
+  if (noImage.length) {
+    const old = await db<{ code: string; big: string | null; small: string | null }[]>(
+      'kayıtlı fotoğraflar',
+      `products?select=code,big:data->>image_front_url,small:data->>image_front_small_url&data->>image_front_url=not.is.null&code=in.(${noImage.join(',')})`,
+    );
+    for (const { code, big, small } of old) {
+      const data = rows.get(code)!.data;
+      data.image_front_url = big ?? undefined;
+      data.image_front_small_url = small ?? undefined;
+    }
+  }
   if (rows.size) {
     await db('ürün kaydı', 'products?on_conflict=code', {
       method: 'POST',
