@@ -1,10 +1,11 @@
 // Daha iyi alternatif bulma.
 // Ürünün en özel 3 kategorisinde (ör. "kakaolu fındık kreması" → "fındık kreması" →
-// "tatlı sürülebilirler") sırayla aranır. Önce Türkiye'de satılanlara, yetmezse
-// tüm dünyaya bakılır. Alternatif sayılmak için puanın en az 10 puan yüksek ve
-// bir üst bantta olması gerekir. Aynı ürünün farklı barkodları tek sayılır ve
-// bir markadan en fazla 2 ürün gösterilir.
-import type { Product } from './off.ts';
+// "tatlı sürülebilirler") sırayla aranır. Önce Türkiye'de satılanlara, yetmezse tüm
+// dünyaya bakılır. Alternatif sayılmak için puanın en az 10 puan yüksek ve bir üst bantta
+// olması gerekir. Kullanıcının profiline uymayan ürün önerilmez. Aynı ürünün farklı
+// barkodları tek sayılır ve bir markadan en fazla 2 ürün gösterilir.
+import type { Product } from './product.ts';
+import { EMPTY_PROFILE, suits, type Profile } from './profile.ts';
 import { scoreProduct, type Band, type ScoreResult } from './score.ts';
 
 export type Alternative = { product: Product; score: ScoreResult };
@@ -12,7 +13,9 @@ export type Search = (categoryTag: string, country?: string) => Promise<Product[
 
 const RANK: Record<Band, number> = { poor: 0, fair: 1, good: 2, excellent: 3 };
 const MIN_GAIN = 10;
+const MIN_FOR_UNKNOWN = 50; // puanı bilinmeyen üründe yalnızca "İyi" ve üstü önerilir
 const WANT = 6;
+const ENOUGH_FROM_SERVER = 3;
 const DEPTH = 3;
 const PER_BRAND = 2;
 
@@ -40,80 +43,75 @@ export function sameProductKey(p: Product): string {
 
 export function isBetter(candidate: ScoreResult, current: ScoreResult): boolean {
   if (candidate.total === null || candidate.band === null) return false;
-  const base = current.total ?? 0;
-  const baseRank = current.band ? RANK[current.band] : -1;
-  return candidate.total >= base + MIN_GAIN && RANK[candidate.band] > baseRank;
+  if (current.total === null || current.band === null) return candidate.total >= MIN_FOR_UNKNOWN;
+  return candidate.total >= current.total + MIN_GAIN && RANK[candidate.band] > RANK[current.band];
 }
 
-/** Aday ürünlerden daha iyi olanları seçer; aynı ürünün kayıtlarını ve marka sınırını uygular. */
-function makePicker(product: Product, current: ScoreResult) {
+/** Aday ürünlerden uygun ve daha iyi olanları biriktirir. */
+function createPicker(product: Product, current: ScoreResult, profile: Profile) {
   const picked: Alternative[] = [];
   const seen = new Set<string>([product.code, sameProductKey(product)]);
   const perBrand = new Map<string, number>();
-  const take = (products: Product[]) => {
-    const better = products
-      .filter((p) => p.code && !seen.has(p.code) && (p.product_name_tr || p.product_name))
-      .map((p) => ({ product: p, score: scoreProduct(p) }))
-      .filter((a) => isBetter(a.score, current))
-      .sort((a, b) => (b.score.total ?? 0) - (a.score.total ?? 0));
-    for (const a of better) {
-      const key = sameProductKey(a.product);
-      const brand = key.split('|')[0];
-      if (seen.has(a.product.code) || seen.has(key) || (brand && (perBrand.get(brand) ?? 0) >= PER_BRAND)) continue;
-      seen.add(a.product.code).add(key);
-      perBrand.set(brand, (perBrand.get(brand) ?? 0) + 1);
-      picked.push(a);
-    }
+  return {
+    picked,
+    take(products: Product[]) {
+      const better = products
+        .filter((p) => p.code && (p.product_name_tr || p.product_name))
+        .map((p) => ({ product: p, score: scoreProduct(p) }))
+        .filter((a) => isBetter(a.score, current) && suits(a.product, profile))
+        .sort((a, b) => (b.score.total ?? 0) - (a.score.total ?? 0));
+      for (const a of better) {
+        const key = sameProductKey(a.product);
+        const brand = key.split('|')[0];
+        const fromBrand = perBrand.get(brand) ?? 0;
+        if (picked.length >= WANT || seen.has(a.product.code) || seen.has(key) || (brand && fromBrand >= PER_BRAND)) continue;
+        seen.add(a.product.code).add(key);
+        perBrand.set(brand, fromBrand + 1);
+        picked.push(a);
+      }
+    },
   };
-  return { picked, take };
 }
 
-/**
- * Önce kendi sunucumuz (varsa): tek istekte hazır adaylar. Yeterli değilse Open Food Facts araması.
- * onProgress: her adımdan sonra o ana kadar bulunanlarla çağrılır, ekran sonuçları beklemeden gösterir.
- */
-export async function findAlternatives(
-  product: Product,
-  current: ScoreResult,
-  search: Search,
-  onProgress?: (found: Alternative[]) => void,
-  fromServer?: (code: string) => Promise<Product[]>,
-): Promise<Alternative[]> {
-  const { picked, take } = makePicker(product, current);
+type Options = {
+  profile?: Profile;
+  /** Kendi sunucumuz: tek istekte hazır adaylar. Yeterliyse Open Food Facts'e hiç sorulmaz. */
+  fromServer?: (code: string) => Promise<Product[]>;
+  /** Her adımdan sonra o ana kadar bulunanlar; ekran sonuçları beklemeden gösterir. */
+  onProgress?: (found: Alternative[]) => void;
+};
+
+export async function findAlternatives(product: Product, current: ScoreResult, search: Search, options: Options = {}): Promise<Alternative[]> {
+  const { profile = EMPTY_PROFILE, fromServer, onProgress } = options;
+  const { picked, take } = createPicker(product, current, profile);
+  const report = () => { if (picked.length) onProgress?.([...picked]); };
+  let answered = false;
 
   if (fromServer) {
     try {
       take(await fromServer(product.code));
-      if (picked.length >= 3) return picked.slice(0, WANT);
-      if (picked.length) onProgress?.(picked.slice(0, WANT));
+      if (picked.length >= ENOUGH_FROM_SERVER) return picked;
+      report();
     } catch {
       // sunucuya ulaşılamazsa Open Food Facts ile devam
     }
   }
 
-  const categories = (product.categories_tags ?? []).slice(-DEPTH).reverse(); // en özelden genele
-  if (!categories.length) return picked;
-
-  let anyOk = false;
-  // Bir ülke için 3 kategori aynı anda istenir ama sonuçlar en özel kategoriden
-  // başlayarak sırayla işlenir. Türkiye'de yeterli öneri varsa dünya aramasına
-  // hiç geçilmez (arama servisi dakikada ~10 istekle sınırlı). Tek bir isteğin
-  // hatası bölümü düşürmez.
-  outer: for (const country of ['en:turkey', undefined]) {
-    if (picked.length >= WANT) break;
-    const pending = categories.map((c) => search(c, country));
-    pending.forEach((p) => p.catch(() => {}));
+  // Bir ülke için 3 kategori aynı anda istenir ama sonuçlar en özel kategoriden başlayarak
+  // işlenir. Türkiye'de yeterli öneri varsa dünya aramasına geçilmez (servis dakikada ~10
+  // istekle sınırlı). Tek bir isteğin hatası bölümü düşürmez.
+  const categories = (product.categories_tags ?? []).slice(-DEPTH).reverse();
+  for (const country of categories.length ? ['en:turkey', undefined] : []) {
+    const pending = categories.map((c) => search(c, country).catch(() => null));
     for (const request of pending) {
-      if (picked.length >= WANT) break outer;
-      try {
-        take(await request);
-        anyOk = true;
-        if (picked.length) onProgress?.(picked.slice(0, WANT));
-      } catch {
-        // sıradaki kategoriyle devam
-      }
+      const products = await request;
+      if (!products) continue;
+      answered = true;
+      take(products);
+      report();
+      if (picked.length >= WANT) return picked;
     }
   }
-  if (!anyOk && !picked.length) throw new Error('search-failed');
-  return picked.slice(0, WANT);
+  if (categories.length && !answered && !picked.length) throw new Error('search-failed');
+  return picked;
 }

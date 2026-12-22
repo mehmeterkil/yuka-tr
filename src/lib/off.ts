@@ -2,119 +2,63 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { fromSal, quote, salUrl, type SalResponse } from '../../supabase/functions/_shared/sal.ts';
-import { HttpError, lookup } from './lookup.ts';
-import { dbProduct } from './supabase.ts';
+import { createDiskCache } from './diskCache.ts';
+import { HttpError, requestJson } from './http.ts';
+import type { Product } from './product.ts';
 
-const BASE = 'https://world.openfoodfacts.org';
+const PRODUCT_FIELDS = [
+  'code', 'product_name', 'product_name_tr', 'generic_name_tr', 'brands', 'quantity', 'image_front_url', 'image_front_small_url',
+  'nutriscore_grade', 'nutriments', 'additives_tags', 'labels_tags', 'allergens_tags', 'traces_tags', 'ingredients_analysis_tags',
+  'ingredients_text_tr', 'ingredients_text', 'categories_tags', 'countries_tags',
+].join(',');
 
-export const PRODUCT_FIELDS = [
-  'code',
-  'product_name',
-  'product_name_tr',
-  'generic_name_tr',
-  'brands',
-  'quantity',
-  'image_front_url',
-  'image_front_small_url',
-  'nutriscore_grade',
-  'nutriscore_score',
-  'nova_group',
-  'nutriments',
-  'additives_tags',
-  'labels_tags',
-  'allergens_tags',
-  'traces_tags',
-  'ingredients_analysis_tags',
-  'ingredients_text_tr',
-  'ingredients_text',
-  'categories_tags',
-  'countries_tags',
-] as const;
+const headers: Record<string, string> = Platform.OS === 'web' ? {} : { 'User-Agent': 'NevarApp/0.2 (gelistirme surumu)' };
 
-export type { Nutriments, Product } from '../../supabase/functions/_shared/product.ts';
-import type { Product } from '../../supabase/functions/_shared/product.ts';
-
-const headers: Record<string, string> =
-  Platform.OS === 'web' ? {} : { 'User-Agent': 'NevarApp/0.1 (gelistirme surumu)' };
-
-async function getJson<T>(url: string, timeoutMs = 12000): Promise<T> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+export async function offProduct(barcode: string): Promise<Product | null> {
+  const url = `https://world.openfoodfacts.org/api/v2/product/${barcode}.json?lc=tr&fields=${PRODUCT_FIELDS}`;
   try {
-    const res = await fetch(url, { headers, signal: ctrl.signal });
-    if (!res.ok) throw new HttpError(res.status);
-    return (await res.json()) as T;
-  } finally {
-    clearTimeout(t);
+    const data = await requestJson<{ status: number; product?: Product }>(url, { headers, timeoutMs: 12_000 });
+    return data?.status === 1 && data.product ? { ...data.product, code: barcode, source: 'off' } : null;
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return null; // hata değil, kayıtlı değil
+    throw e;
   }
 }
 
-/** Barkoda göre ürün getirir: Open Food Facts, kendi veritabanımız, arama servisi. Hiçbirinde yoksa null. */
-export async function fetchProduct(barcode: string): Promise<Product | null> {
-  const url = `${BASE}/api/v2/product/${encodeURIComponent(barcode)}.json?lc=tr&fields=${PRODUCT_FIELDS.join(',')}`;
-  return lookup<Product>(
-    async () => {
-      const data = await getJson<{ status: number; product?: Product }>(url);
-      return data.status === 1 && data.product ? { ...data.product, code: data.product.code || barcode } : null;
-    },
-    [
-      () => dbProduct(barcode),
-      async () => {
-        const { hits } = await getJson<SalResponse>(salUrl(`code:${quote(barcode)}`, { pageSize: 1 }), 8000);
-        const found = hits?.[0] && fromSal(hits[0]);
-        return found?.code === barcode ? found : null;
-      },
-    ],
-  );
+/** Aynı veritabanının arama servisi: ürün servisi çalışmadığında yedek. */
+export async function offSearchProduct(barcode: string): Promise<Product | null> {
+  const { hits } = await requestJson<SalResponse>(salUrl(`code:${quote(barcode)}`, { pageSize: 1 }), { headers, timeoutMs: 8000 });
+  const found = hits?.[0] && fromSal(hits[0]);
+  return found?.code === barcode ? { ...found, source: 'off' } : null;
 }
 
-// Arama için yalnızca puanlama ve kart için gereken alanlar: yanıt küçük ve hızlı olsun.
-const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,selected_images,nutriscore_grade,additives,labels';
-const searchCache = new Map<string, Promise<Product[]>>();
-const DISK_PREFIX = 'etiket.search.v2:';
-const DISK_TTL = 24 * 60 * 60 * 1000; // 1 gün
-
-async function fromDisk(url: string): Promise<Product[] | null> {
-  try {
-    const raw = await AsyncStorage.getItem(DISK_PREFIX + url);
-    if (!raw) return null;
-    const { at, products } = JSON.parse(raw) as { at: number; products: Product[] };
-    return Date.now() - at < DISK_TTL ? products : null;
-  } catch {
-    return null;
-  }
-}
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Alternatifler için gereken alanlar: puan, kart ve kullanıcının profiliyle karşılaştırma.
+const SEARCH_FIELDS = 'code,product_name,product_name_tr,brands,image_front_small_url,nutriscore_grade,additives,labels,allergens,traces,ingredients_analysis_tags,ingredients_text,ingredients_text_tr,categories';
+const DAY = 24 * 60 * 60 * 1000;
+const disk = createDiskCache<Product[]>(AsyncStorage, 'nevar.search.v3:', 30, DAY);
+const inFlight = new Map<string, Promise<Product[]>>();
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Bir kategorideki ürünler, en çok okutulanlar önce. country verilirse yalnızca o ülkede satılanlar.
- * Open Food Facts'in yeni arama servisi (search-a-licious) kullanılır; zaman zaman yavaş olabilir:
- * sonuçlar cihazda 1 gün saklanır, başarısız istek bir kez tekrar denenir.
+ * Servis zaman zaman yavaş: sonuçlar cihazda 1 gün saklanır, başarısız istek bir kez tekrarlanır.
  */
 export function searchCategory(categoryTag: string, country?: string): Promise<Product[]> {
   const q = `categories:${quote(categoryTag)}` + (country ? ` AND countries:${quote(country)}` : '');
   const url = salUrl(q, { sort: '-unique_scans_n', pageSize: 30, fields: SEARCH_FIELDS });
-  let pending = searchCache.get(url);
-  if (!pending) {
-    const network = () =>
-      getJson<SalResponse>(url, 20000)
-        .catch(() => sleep(2500).then(() => getJson<SalResponse>(url, 20000)))
-        .then((d) => {
-          const products = (d.hits ?? []).map(fromSal).filter((p) => p.code);
-          AsyncStorage.setItem(DISK_PREFIX + url, JSON.stringify({ at: Date.now(), products })).catch(() => {});
-          return products;
-        });
-    pending = fromDisk(url).then((cached) => cached ?? network());
-    pending.catch(() => searchCache.delete(url));
-    searchCache.set(url, pending);
-  }
+  const running = inFlight.get(url);
+  if (running) return running;
+
+  const load = async () => {
+    const cached = await disk.get(q);
+    if (cached) return cached;
+    const ask = () => requestJson<SalResponse>(url, { headers, timeoutMs: 20_000 });
+    const { hits } = await ask().catch(() => wait(2500).then(ask));
+    const products = (hits ?? []).map(fromSal).filter((p) => p.code);
+    disk.put(q, products);
+    return products;
+  };
+  const pending = load().finally(() => inFlight.delete(url));
+  inFlight.set(url, pending);
   return pending;
-}
-
-export function displayName(p: Product): string {
-  return p.product_name_tr || p.product_name || p.generic_name_tr || 'İsimsiz ürün';
-}
-
-export function displayBrand(p: Product): string | undefined {
-  return p.brands?.split(',')[0]?.trim() || undefined;
 }

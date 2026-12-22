@@ -5,8 +5,8 @@ import { METHOD_VERSION } from '../lib/score.ts';
 import { color, font, space, type } from '../lib/theme.ts';
 
 const PARTS = [
-  { pts: 60, title: 'Besin değeri', text: 'Ürünün Nutri-Score sınıfına göre: A 60, B 47, C 33, D 18, E 6 puan. Nutri-Score; enerji, şeker, doymuş yağ ve tuzu, lif, protein, meyve ve sebze oranıyla birlikte değerlendirir.' },
-  { pts: 30, title: 'Katkı maddeleri', text: 'Her katkı maddesi, EFSA görüşleri ve IARC sınıflandırmalarına dayanan seviyesine göre puan düşürür: düşük 2, orta 8, yüksek 18 puan.' },
+  { pts: 60, title: 'Besin değeri', text: 'Ürünün Nutri-Score sınıfına göre: A 60, B 47, C 33, D 18, E 6 puan. Nutri-Score; enerji, şeker, doymuş yağ ve tuzu, lif, protein, meyve ve sebze oranıyla birlikte değerlendirir. Hazır sınıfı olmayan ürünlerde sınıfı 2023 Nutri-Score eşikleriyle biz hesaplarız.' },
+  { pts: 30, title: 'Katkı maddeleri', text: 'Her katkı maddesi, EFSA görüşleri ve IARC sınıflandırmalarına dayanan seviyesine göre puan düşürür: düşük 2, orta 8, yüksek 18 puan. Tablomuzda olmayan katkılar puanı etkilemez ve “Bilgi yok” olarak gösterilir.' },
   { pts: 10, title: 'Organik', text: 'Ürün organik sertifikalıysa 10 puan eklenir.' },
 ];
 
@@ -14,6 +14,7 @@ const LIMITS = [
   'Nutri-Score D olan ürünler en fazla 49 puan alabilir.',
   'Nutri-Score E olan ürünler en fazla 24 puan alabilir.',
   'Yüksek seviyeli bir katkı maddesi içeren ürünler en fazla 49 puan alabilir.',
+  'İçindekiler listesi bilinmeyen ürünler en fazla 74 puan alabilir.',
 ];
 
 const BANDS = [
@@ -70,7 +71,7 @@ export default function MethodScreen() {
         </Section>
         <Section title="Kaynaklar">
           <Text style={type.body}>
-            Ürün bilgileri Open Food Facts topluluk veritabanından (ODbL lisansı) gelir. Katkı maddesi değerlendirmeleri EFSA bilimsel görüşleri, IARC monografları ve AB 1333/2008 sayılı Tüzük esas alınarak hazırlanır. Puanlar bilgilendirme amaçlıdır, tıbbi tavsiye değildir.
+            Ürün bilgileri Open Food Facts topluluk veritabanından (ODbL lisansı) ve kullanıcıların çektiği etiket fotoğraflarından gelir. Katkı maddesi değerlendirmeleri EFSA bilimsel görüşleri, IARC monografları ve AB 1333/2008 sayılı Tüzük esas alınarak hazırlanır. Puanlar bilgilendirme amaçlıdır, tıbbi tavsiye değildir.
           </Text>
         </Section>
       </View>

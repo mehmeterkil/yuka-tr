@@ -2,14 +2,13 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HistoryRow, openProduct } from '../../components/HistoryRow.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
 import { ManualEntry } from '../../components/ManualEntry.tsx';
 import { Mascot } from '../../components/Mascot.tsx';
-import { ScoreChip } from '../../components/ScoreMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Backdrop, Button, Card, Divider, Press } from '../../components/ui.tsx';
-import { bandFor } from '../../lib/score.ts';
-import { loadHistory, type HistoryItem } from '../../lib/storage.ts';
+import { loadHistory, type HistoryItem } from '../../lib/history.ts';
 import { color, font, radius, space, TAB_SPACE, type } from '../../lib/theme.ts';
 
 export default function HomeScreen() {
@@ -18,11 +17,6 @@ export default function HomeScreen() {
   const [recent, setRecent] = useState<HistoryItem[]>([]);
 
   useFocusEffect(useCallback(() => { loadHistory().then((h) => setRecent(h.slice(0, 2))); }, []));
-
-  const open = (code: string) => {
-    setManual(false);
-    router.push({ pathname: '/product/[code]', params: { code } });
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: color.paper }}>
@@ -51,13 +45,7 @@ export default function HomeScreen() {
               {recent.map((r, i) => (
                 <View key={r.code}>
                   {i > 0 && <Divider />}
-                  <Press haptic={false} style={s.row} onPress={() => open(r.code)} accessibilityRole="button" accessibilityLabel={`${r.name}, puan ${r.total ?? 'yok'}`}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={type.bodyStrong} numberOfLines={1}>{r.name}</Text>
-                      <Text style={[type.small, { marginTop: 1 }]}>{dayLabel(r.scannedAt)}</Text>
-                    </View>
-                    <ScoreChip total={r.total} band={r.total === null ? null : bandFor(r.total)} size="lg" />
-                  </Press>
+                  <HistoryRow item={r} />
                 </View>
               ))}
             </Card>
@@ -65,7 +53,7 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
-      {manual && <ManualEntry onSubmit={open} onClose={() => setManual(false)} />}
+      {manual && <ManualEntry onSubmit={(code) => { setManual(false); openProduct(code); }} onClose={() => setManual(false)} />}
     </View>
   );
 }
@@ -81,18 +69,8 @@ function SmallButton({ label, icon, onPress }: { label: string; icon: IconName; 
   );
 }
 
-function dayLabel(time: number) {
-  const day = new Date(time);
-  const today = new Date();
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (day.toDateString() === today.toDateString()) return 'Bugün';
-  if (day.toDateString() === yesterday.toDateString()) return 'Dün';
-  return day.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
-}
-
 const s = StyleSheet.create({
   secondary: { flexDirection: 'row', gap: 10, marginTop: 10 },
   small: { minHeight: 52, borderRadius: radius.pill, backgroundColor: color.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: space.md },
   smallText: { fontFamily: font.bold, fontSize: 16, color: color.ink },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: 20, paddingRight: 16, paddingVertical: 10, minHeight: 68 },
 });

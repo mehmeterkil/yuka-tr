@@ -1,5 +1,6 @@
 // Katkı maddesi değerlendirme tablosu.
-// Seviye: 0 = bilinen bir endişe yok, 1 = düşük, 2 = orta, 3 = yüksek.
+// Seviye: 0 = bilinen bir endişe yok, 1 = düşük, 2 = orta, 3 = yüksek,
+// null = tablomuzda henüz değerlendirilmedi ("endişe yok" ile aynı şey değildir).
 // Notlar bilgilendirme amaçlıdır; kaynaklar EFSA görüşleri, IARC sınıflandırmaları
 // ve AB mevzuatıdır (ör. 1333/2008 sayılı Tüzük, 2022/63 sayılı Tüzük).
 // Bu tablo uygulamanın yayınlanan yöntemine göre güncellenir.
@@ -9,7 +10,7 @@ export type RiskLevel = 0 | 1 | 2 | 3;
 export type Additive = {
   code: string; // "E250"
   name: string;
-  level: RiskLevel;
+  level: RiskLevel | null;
   note: string;
   source: string;
 };
@@ -113,18 +114,21 @@ export const ADDITIVES: Record<string, Additive> = Object.fromEntries(
 /** Open Food Facts etiketi ("en:e250", "en:e472e", "en:e322i") → tablodaki kayıt. */
 export function lookupAdditive(tag: string): Additive {
   const m = tag.replace(/^[a-z]{2}:/, '').toLowerCase().match(/^e(\d+)([a-z]*)/);
-  if (!m) return unknown(tag);
-  const withSuffix = `E${m[1]}${m[2].slice(0, 1)}`;
+  if (!m) return notAssessed(tag);
   const base = `E${m[1]}`;
-  return ADDITIVES[withSuffix] ?? ADDITIVES[base] ?? unknown(base);
+  return ADDITIVES[`${base}${m[2].slice(0, 1)}`] ?? ADDITIVES[base] ?? notAssessed(base + m[2]);
 }
 
-function unknown(code: string): Additive {
+function notAssessed(code: string): Additive {
   return {
     code,
-    name: 'Değerlendirilmemiş katkı',
-    level: 0,
-    note: 'Bu katkı maddesi henüz tablomuzda değerlendirilmedi.',
+    name: 'Henüz değerlendirilmedi',
+    level: null,
+    note: 'Bu katkı maddesi tablomuzda henüz yok. Puanı etkilemedi; güvenli ya da riskli olduğu anlamına gelmez.',
     source: '—',
   };
 }
+
+// Enerjisiz tatlandırıcılar (Nutri-Score içecek hesabında kullanılır). Maltitol gibi şeker alkolleri dahil değildir.
+const SWEETENERS = new Set(['950', '951', '952', '954', '955', '957', '959', '960', '961', '962', '969']);
+export const isSweetener = (tag: string) => SWEETENERS.has(tag.toLowerCase().match(/e(\d+)/)?.[1] ?? '');

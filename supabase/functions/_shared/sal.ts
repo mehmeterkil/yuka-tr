@@ -8,7 +8,7 @@ export const SAL = 'https://search.openfoodfacts.org/search';
 
 export const SAL_FIELDS = [
   'code', 'product_name', 'product_name_tr', 'brands', 'quantity', 'image_front_url', 'image_front_small_url',
-  'nutriscore_grade', 'nova_group', 'nutriments', 'additives', 'labels', 'allergens', 'traces',
+  'nutriscore_grade', 'nutriments', 'additives', 'labels', 'allergens', 'traces',
   'ingredients_analysis_tags', 'ingredients_text', 'ingredients_text_tr', 'categories', 'countries', 'selected_images',
 ].join(',');
 
@@ -51,7 +51,6 @@ export function fromSal(h: Record<string, unknown>): Product {
     image_front_url: str(h.image_front_url),
     image_front_small_url: str(h.image_front_small_url),
     nutriscore_grade: grade && /^[a-e]$/.test(grade) ? grade : undefined,
-    nova_group: typeof h.nova_group === 'number' ? h.nova_group : Number(h.nova_group) || undefined,
     nutriments: (h.nutriments && typeof h.nutriments === 'object' ? h.nutriments : undefined) as Product['nutriments'],
     additives_tags: list(h.additives_tags ?? h.additives),
     labels_tags: list(h.labels_tags ?? h.labels),

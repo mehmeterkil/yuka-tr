@@ -1,33 +1,35 @@
-// Puanlama yöntemi (sürüm 0.1). Uygulama ve Supabase fonksiyonları ortak kullanır. Uygulama içinde "Puan nasıl hesaplanır" ekranında
-// aynı haliyle yayınlanır. 100 üzerinden:
+// Puanlama yöntemi (sürüm 0.2). Uygulama ve Supabase fonksiyonları ortak kullanır;
+// "Puan nasıl hesaplanır?" ekranında aynı haliyle yayınlanır. 100 üzerinden:
 //   • Besin değeri: 60 puan (Nutri-Score sınıfı)
-//   • Katkı maddeleri: 30 puan (her katkı, risk seviyesine göre puan düşürür)
+//   • Katkı maddeleri: 30 puan (her katkı, seviyesine göre puan düşürür)
 //   • Organik: 10 puan (organik sertifikası varsa)
-// Sınırlar: yüksek seviyeli bir katkı varsa toplam en fazla 49; Nutri-Score D olan
-// ürünlerde en fazla 49, E olanlarda en fazla 24 olabilir. Böylece besin değeri zayıf
-// bir ürün, katkısız olsa bile yüksek puan alamaz.
-import { lookupAdditive, type Additive } from './additives.ts';
-import type { Product } from './product.ts';
-import { nutriScoreGrade } from './nutriscore.ts';
+// Sınırlar: Nutri-Score E en fazla 24, D en fazla 49; yüksek seviyeli katkı varsa en fazla 49;
+// içindekiler listesi bilinmiyorsa en fazla 74 (katkıları bilmeden "Çok iyi" denemez).
+//
+// 0.2'de değişenler: 2023 Nutri-Score eşikleri, içindekiler bilinmiyorsa 74 sınırı,
+// tablomuzda olmayan katkıların "endişe yok" sayılmaması.
+import { isSweetener, lookupAdditive, type Additive } from './additives.ts';
+import { categoryOf, isFruitOil } from './category.ts';
+import { nutriScoreGrade, type Grade } from './nutriscore.ts';
+import { hasIngredients, stripLang, type Product } from './product.ts';
 
-export const METHOD_VERSION = '0.1';
+export const METHOD_VERSION = '0.2';
 
-const NUTRI_POINTS: Record<string, number> = { a: 60, b: 47, c: 33, d: 18, e: 6 };
+const NUTRI_POINTS: Record<Grade, number> = { a: 60, b: 47, c: 33, d: 18, e: 6 };
 const ADDITIVE_PENALTY = { 0: 0, 1: 2, 2: 8, 3: 18 } as const;
-const HIGH_RISK_CAP = 49;
-const GRADE_CAP: Record<string, number> = { d: 49, e: 24 };
 
 export type Band = 'excellent' | 'good' | 'fair' | 'poor';
+export type Cap = 'nutrition' | 'additive' | 'ingredients';
 
 export type ScoreResult = {
   total: number | null; // null: besin verisi eksik, puan hesaplanamadı
   band: Band | null;
+  grade: Grade | null; // kullanılan Nutri-Score sınıfı (hazır ya da hesaplanmış)
   nutrition: number | null;
-  additives: number;
+  additives: number | null; // null: içindekiler listesi bilinmiyor
   organic: number;
   additiveList: Additive[];
-  capped: 'additive' | 'nutrition' | null;
-  isOrganic: boolean;
+  capped: Cap | null;
 };
 
 export const BAND_LABEL: Record<Band, string> = {
@@ -44,65 +46,61 @@ export function bandFor(total: number): Band {
   return 'poor';
 }
 
-export function isOrganic(p: Product): boolean {
-  const labels = p.labels_tags ?? [];
-  return labels.some((l) => /(^|:)(organic|eu-organic|bio|organik|tr-organik)/.test(l));
+/** "en:organic", "en:eu-organic", "fr:ab-agriculture-biologique"... ama "biodegradable" değil. */
+export const isOrganic = (p: Product) =>
+  (p.labels_tags ?? []).some((l) => /(^|-)(organic|bio|organik|biologique)(-|$)/.test(stripLang(l)) && !/(^|-)(non|not)-/.test(stripLang(l)));
+
+export function gradeOf(p: Product): Grade | null {
+  const given = p.nutriscore_grade?.toLowerCase();
+  if (given && /^[a-e]$/.test(given)) return given as Grade;
+  const n = p.nutriments;
+  const category = categoryOf(p);
+  if (!n && category !== 'water') return null;
+  return nutriScoreGrade({
+    category,
+    energyKcal: n?.['energy-kcal_100g'],
+    fat: n?.fat_100g,
+    saturatedFat: n?.['saturated-fat_100g'],
+    sugars: n?.sugars_100g,
+    salt: n?.salt_100g,
+    fiber: n?.fiber_100g,
+    proteins: n?.proteins_100g,
+    fruitsVegetablesPercent: isFruitOil(p) ? 100 : undefined,
+    sweetener: p.additives_tags?.some(isSweetener),
+  });
 }
+
+function additivesOf(p: Product): Additive[] {
+  const byCode = new Map((p.additives_tags ?? []).map(lookupAdditive).map((a) => [a.code, a]));
+  // En yüksek seviye önce; değerlendirilmemişler, "endişe yok" olanlardan önce görünür.
+  return [...byCode.values()].sort((a, b) => (b.level ?? 0.5) - (a.level ?? 0.5));
+}
+
+/** İçindekiler listesi biliniyor mu? Suyun listeye ihtiyacı yoktur. */
+const listKnownFor = (p: Product) => hasIngredients(p) || categoryOf(p) === 'water';
 
 export function scoreProduct(p: Product): ScoreResult {
-  // Sınıf yoksa (OFF'ta hesaplanmamış ya da etiketten okunmuş ürün) besin değerlerinden hesaplanır.
-  const grade = p.nutriscore_grade?.toLowerCase().match(/^[a-e]$/) ? p.nutriscore_grade.toLowerCase() : estimateGrade(p);
-  const nutrition = grade && grade in NUTRI_POINTS ? NUTRI_POINTS[grade] : null;
-
-  const seen = new Set<string>();
-  const additiveList: Additive[] = [];
-  for (const tag of p.additives_tags ?? []) {
-    const a = lookupAdditive(tag);
-    if (seen.has(a.code)) continue;
-    seen.add(a.code);
-    additiveList.push(a);
-  }
-  additiveList.sort((x, y) => y.level - x.level);
-
-  const penalty = additiveList.reduce((sum, a) => sum + ADDITIVE_PENALTY[a.level], 0);
-  const additives = Math.max(0, 30 - penalty);
+  const grade = gradeOf(p);
+  const additiveList = additivesOf(p);
+  const listKnown = listKnownFor(p);
+  const penalty = additiveList.reduce((sum, a) => sum + (a.level === null ? 0 : ADDITIVE_PENALTY[a.level]), 0);
+  const additives = listKnown ? Math.max(0, 30 - penalty) : null;
   const organic = isOrganic(p) ? 10 : 0;
+  const base = { grade, additives, organic, additiveList };
+  if (grade === null) return { ...base, total: null, band: null, nutrition: null, capped: null };
 
-  if (nutrition === null) {
-    return { total: null, band: null, nutrition, additives, organic, additiveList, capped: null, isOrganic: organic > 0 };
-  }
+  const caps: [Cap, number][] = [];
+  if (grade === 'e') caps.push(['nutrition', 24]);
+  if (grade === 'd') caps.push(['nutrition', 49]);
+  if (additiveList.some((a) => a.level === 3)) caps.push(['additive', 49]);
+  if (!listKnown) caps.push(['ingredients', 74]);
 
-  let total = nutrition + additives + organic;
-  let capped: ScoreResult['capped'] = null;
-  const gradeCap = GRADE_CAP[grade!];
-  if (gradeCap !== undefined && total > gradeCap) {
-    total = gradeCap;
-    capped = 'nutrition';
-  }
-  if (additiveList.some((a) => a.level === 3) && total > HIGH_RISK_CAP) {
-    total = HIGH_RISK_CAP;
-    capped = 'additive';
-  }
-
-  return { total, band: bandFor(total), nutrition, additives, organic, additiveList, capped, isOrganic: organic > 0 };
+  const nutrition = NUTRI_POINTS[grade];
+  let total = nutrition + (additives ?? 30) + organic;
+  let capped: Cap | null = null;
+  for (const [reason, max] of caps) if (total > max) { total = max; capped = reason; }
+  return { ...base, total, band: bandFor(total), nutrition, capped };
 }
 
-/** Süt ve süt ağırlıklı içecekler Nutri-Score'da genel gıda sayılır. */
-function isBeverage(p: Product): boolean {
-  const c = p.categories_tags ?? [];
-  return c.includes('en:beverages') && !c.includes('en:dairies') && !c.includes('en:milks');
-}
-
-function estimateGrade(p: Product): string | undefined {
-  const n = p.nutriments;
-  if (!n) return undefined;
-  return nutriScoreGrade({
-    energyKcal: n['energy-kcal_100g'],
-    sugars: n.sugars_100g,
-    saturatedFat: n['saturated-fat_100g'],
-    salt: n.salt_100g,
-    fiber: n.fiber_100g,
-    proteins: n.proteins_100g,
-    beverage: isBeverage(p),
-  }) ?? undefined;
-}
+/** Kayıt tam mı? Hem puanı hem içindekiler listesi olan kayıt, eksik olana tercih edilir. */
+export const isComplete = (p: Product) => gradeOf(p) !== null && listKnownFor(p);

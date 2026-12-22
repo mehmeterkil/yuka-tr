@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { normalizeBarcode } from '../lib/barcode.ts';
 import { color, font, space, type } from '../lib/theme.ts';
 import { Icon } from './Icon.tsx';
 import { Text } from './Text.tsx';
@@ -12,7 +13,10 @@ export function ManualEntry({ onSubmit, onClose }: {
   onClose: () => void;
 }) {
   const [code, setCode] = useState('');
-  const valid = /^\d{8,14}$/.test(code);
+  const barcode = normalizeBarcode(code);
+  // Uzunluğu tamam ama kontrol basamağı tutmuyor: bir rakam yanlış yazılmış.
+  const mistyped = !barcode && [8, 13].includes(code.length);
+  const submit = () => { if (barcode) onSubmit(barcode); };
   const insets = useSafeAreaInsets();
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -32,10 +36,13 @@ export function ManualEntry({ onSubmit, onClose }: {
           keyboardType="number-pad"
           autoFocus
           style={s.input}
-          onSubmitEditing={() => valid && onSubmit(code)}
+          onSubmitEditing={submit}
+          accessibilityLabel="Barkod numarası"
         />
-        <Text style={[type.small, { marginBottom: space.xl }]}>Barkodun altındaki 8 veya 13 haneli numara.</Text>
-        <Button label="Ürünü göster" onPress={() => valid && onSubmit(code)} />
+        <Text style={[type.small, { marginBottom: space.xl }, mistyped && { color: color.warn }]}>
+          {mistyped ? 'Bir rakam yanlış görünüyor. Numarayı kontrol edin.' : 'Barkodun altındaki 8 veya 13 haneli numara.'}
+        </Text>
+        <Button label="Ürünü göster" onPress={submit} disabled={!barcode} />
       </View>
     </KeyboardAvoidingView>
     </Modal>

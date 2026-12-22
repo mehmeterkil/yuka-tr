@@ -2,11 +2,14 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, AppState, Easing, Linking, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { openProduct } from '../components/HistoryRow.tsx';
 import { ManualEntry } from '../components/ManualEntry.tsx';
 import { Text } from '../components/Text.tsx';
 import { Backdrop, Button, RoundButton } from '../components/ui.tsx';
+import { useReducedMotion } from '../hooks/useReducedMotion.ts';
+import { createScanGate } from '../lib/scanGate.ts';
 import { color, font, space, type } from '../lib/theme.ts';
 
 const FRAME_W = 290;
@@ -15,52 +18,64 @@ const native = Platform.OS !== 'web';
 
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, refreshPermission] = useCameraPermissions();
   const [active, setActive] = useState(true);
   const [torch, setTorch] = useState(false);
   const [manual, setManual] = useState(false);
-  const locked = useRef(false);
+  const gate = useRef(createScanGate()).current;
 
   // Ekrana dönüldüğünde kamerayı yeniden aç, ayrılınca kapat.
   useFocusEffect(
     useCallback(() => {
-      locked.current = false;
+      gate.reopen();
       setActive(true);
-      return () => setActive(false);
-    }, []),
+      return () => { gate.close(); setActive(false); };
+    }, [gate]),
   );
+
+  // Kullanıcı ayarlardan izin verip dönerse ekran kendiliğinden açılsın.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshPermission(); });
+    return () => sub.remove();
+  }, [refreshPermission]);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  const open = (barcode: string) => {
-    if (locked.current) return;
-    locked.current = true;
-    setManual(false);
-    router.push({ pathname: '/product/[code]', params: { code: barcode } });
+  const onScanned = ({ data, type: kind }: BarcodeScanningResult) => {
+    const code = gate.accept(data, kind);
+    if (!code) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    openProduct(code);
   };
 
-  const onScanned = ({ data }: BarcodeScanningResult) => {
-    if (locked.current || !/^\d{8,14}$/.test(data)) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    open(data);
-  };
+  const entry = manual && (
+    <ManualEntry
+      onSubmit={(code) => { gate.close(); setManual(false); openProduct(code); }}
+      onClose={() => { gate.reopen(); setManual(false); }}
+    />
+  );
+  const openEntry = () => { gate.close(); setManual(true); };
 
   if (!permission) return <View style={{ flex: 1, backgroundColor: color.paper }} />;
 
   if (!permission.granted) {
+    // Bir kez reddedilince telefon tekrar sormaz; tek yol ayarlar.
+    const blocked = !permission.canAskAgain;
     return (
       <View style={[s.permission, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xl }]}>
         <Backdrop />
         <RoundButton icon="close" label="Kapat" onPress={leave} />
         <Text style={[type.title, { marginTop: space.xxxl }]}>Ürünün arkasında{'\n'}ne olduğunu görün.</Text>
         <Text style={[type.body, { marginTop: space.md }]}>
-          Barkodu okutmak için kameraya erişim gerekiyor. Görüntüler cihazınızda kalır, hiçbir yere kaydedilmez.
+          {blocked
+            ? 'Kamera izni kapalı. Barkod okutmak için telefon ayarlarından Kamera iznini açın.'
+            : 'Barkodu okutmak için kameraya erişim gerekiyor. Barkod görüntüsü telefonunuzda kalır, hiçbir yere gönderilmez.'}
         </Text>
         <View style={{ flex: 1 }} />
-        <Button label="Kameraya izin ver" onPress={requestPermission} icon="camera" />
+        <Button label={blocked ? 'Ayarları aç' : 'Kameraya izin ver'} onPress={blocked ? () => Linking.openSettings() : requestPermission} icon="camera" />
         <View style={{ height: space.md }} />
-        <Button label="Barkodu elle gir" variant="secondary" onPress={() => setManual(true)} icon="keyboard" />
-        {manual && <ManualEntry onSubmit={open} onClose={() => setManual(false)} />}
+        <Button label="Barkodu elle gir" variant="secondary" onPress={openEntry} icon="keyboard" />
+        {entry}
       </View>
     );
   }
@@ -99,27 +114,26 @@ export default function ScanScreen() {
       </View>
 
       <View style={[s.bottom, { paddingBottom: insets.bottom + space.xl }]}>
-        <Button label="Kodu yaz" variant="secondary" icon="keyboard" onPress={() => setManual(true)} />
+        <Button label="Kodu yaz" variant="secondary" icon="keyboard" onPress={openEntry} />
       </View>
 
-      {manual && <ManualEntry onSubmit={open} onClose={() => setManual(false)} />}
+      {entry}
     </View>
   );
 }
 
-/** Çerçevede aşağı yukarı süzülen tarama çizgisi. */
+/** Çerçevede aşağı yukarı süzülen tarama çizgisi; "hareketi azalt" açıksa ortada durur. */
 function Laser() {
-  const y = useRef(new Animated.Value(0)).current;
+  const y = useRef(new Animated.Value(0.5)).current;
+  const reduced = useReducedMotion();
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(y, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: native }),
-        Animated.timing(y, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: native }),
-      ]),
-    );
+    if (reduced !== false) return;
+    const move = (toValue: number) => Animated.timing(y, { toValue, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: native });
+    y.setValue(0);
+    const loop = Animated.loop(Animated.sequence([move(1), move(0)]));
     loop.start();
-    return () => loop.stop();
-  }, [y]);
+    return () => { loop.stop(); y.setValue(0.5); };
+  }, [reduced, y]);
   const translateY = y.interpolate({ inputRange: [0, 1], outputRange: [28, FRAME_H - 28] });
   return <Animated.View style={[s.laser, { transform: [{ translateY }] }]} />;
 }

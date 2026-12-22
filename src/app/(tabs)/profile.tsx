@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Backdrop, Card, Divider, PageHeader, Press, Section, tick, Toggle } from '../../components/ui.tsx';
 import { DIET_LABEL, SENSITIVITY_LABEL, type Diet, type Sensitivity } from '../../lib/profile.ts';
-import { useProfile } from '../../lib/storage.ts';
+import { useProfile } from '../../lib/profileStore.ts';
 import { setTextStep, TEXT_STEPS, useTextStep } from '../../lib/textScale.ts';
 import { color, font, radius, space, TAB_SPACE, type } from '../../lib/theme.ts';
 
@@ -34,7 +34,7 @@ function toggle<T>(list: T[], v: T) {
 }
 
 export default function ProfileScreen() {
-  const [profile, setProfile] = useProfile();
+  const { profile, setProfile } = useProfile();
   const sens = Object.keys(SENSITIVITY_LABEL) as Sensitivity[];
   const diets = Object.keys(DIET_LABEL) as Diet[];
   const active = profile.diets.length + profile.sensitivities.length;

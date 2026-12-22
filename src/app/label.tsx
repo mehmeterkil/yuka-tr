@@ -2,14 +2,17 @@ import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../components/Icon.tsx';
+import { Notice } from '../components/Notice.tsx';
 import { ScoreMark } from '../components/ScoreMark.tsx';
 import { Text } from '../components/Text.tsx';
-import { Backdrop, Button, Card, PageHeader, Press, Section } from '../components/ui.tsx';
+import { Backdrop, Button, PageHeader, Press, Section } from '../components/ui.tsx';
+import { isStoreBarcode, normalizeBarcode } from '../lib/barcode.ts';
+import { keepProduct, localCode } from '../lib/catalog.ts';
 import { LabelError, readLabel, type LabelProblem, type LabelResult, type Missing } from '../lib/label.ts';
-import { displayName } from '../lib/off.ts';
+import { displayName, type Product } from '../lib/product.ts';
 import { scoreProduct } from '../lib/score.ts';
 import { color, radius, space, type } from '../lib/theme.ts';
 
@@ -20,9 +23,10 @@ const PICK: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 
 const LONG_EDGE = 2000; // küçük etiket yazısı okunur kalır, gönderim hızlı olur
 
 const PROBLEM: Record<LabelProblem, string> = {
-  setup: 'Etiket okuma sunucusu henüz kurulmadı. Sorun fotoğrafınızda değil.',
+  setup: 'Etiket okuma sunucusu henüz hazır değil. Sorun fotoğrafınızda değil.',
   no_label_text: 'Fotoğrafta içindekiler ya da besin tablosu görünmüyor. Ürünü çevirip yazıların olduğu yüzü çekin.',
   blurry: 'Yazılar okunmuyor. Biraz yaklaşın, parlamayan bir ışıkta tekrar çekin.',
+  limit: 'Bugünkü etiket okuma sınırına ulaşıldı. Yarın tekrar deneyebilirsiniz.',
   server: 'Okuma servisi şu an yanıt vermiyor. Sorun fotoğrafınızda değil, birazdan tekrar deneyin.',
   offline: 'Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.',
   timeout: 'Okuma çok uzun sürdü. Tekrar deneyin.',
@@ -37,15 +41,27 @@ async function shrink(a: ImagePicker.ImagePickerAsset): Promise<Photo> {
   if (Math.max(a.width, a.height) > LONG_EDGE) ctx.resize(a.width >= a.height ? { width: LONG_EDGE } : { height: LONG_EDGE });
   const out = await (await ctx.renderAsync()).saveAsync({ base64: true, compress: 0.8, format: SaveFormat.JPEG });
   if (!out.base64) throw new Error('base64');
-  return { uri: out.uri, base64: out.base64 };
+  return { uri: out.uri, base64: out.base64.replace(/^data:[^,]+,/, '') };
+}
+
+/** Okunan ürünün neden herkes için kaydedilmediği. */
+function savedText(result: LabelResult, barcode: string | null) {
+  if (result.saved) return 'Ürün kaydedildi. Bu barkodu okutan herkes artık görebilir.';
+  if (barcode && isStoreBarcode(barcode)) return 'Bu barkodu mağaza kendisi vermiş, başka yerde başka ürün olabilir. O yüzden yalnızca sizin telefonunuzda duruyor.';
+  if (!barcode) return 'Barkod okutulmadığı için ürün yalnızca sizin telefonunuzda duruyor.';
+  return result.missing.length ? 'Eksik okunan ürün herkes için kaydedilmez.' : 'Ürün şu an kaydedilemedi, yalnızca sizin telefonunuzda duruyor.';
 }
 
 export default function LabelScreen() {
-  const { code } = useLocalSearchParams<{ code?: string }>();
+  const params = useLocalSearchParams<{ code?: string }>();
+  const barcode = normalizeBarcode(String(params.code ?? ''));
   const [ingredients, setIngredients] = useState<Photo | null>(null);
   const [nutrition, setNutrition] = useState<Photo | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const photos = [ingredients, nutrition].filter((p): p is Photo => !!p);
+  // Okuma sürerken ekran kapatılırsa ya da yeni fotoğraf çekilirse eski yanıt yok sayılır.
+  const run = useRef(0);
+  useEffect(() => () => { run.current++; }, []);
 
   const take = async (set: (p: Photo) => void, fromLibrary: boolean) => {
     try {
@@ -62,12 +78,21 @@ export default function LabelScreen() {
   };
 
   const analyse = async () => {
+    const id = ++run.current;
+    const finish = (p: Phase) => { if (id === run.current) setPhase(p); };
     setPhase({ kind: 'reading' });
     try {
-      setPhase({ kind: 'done', result: await readLabel(photos.map((p) => p.base64), code) });
+      finish({ kind: 'done', result: await readLabel(photos.map((p) => p.base64), barcode ?? undefined) });
     } catch (e) {
-      setPhase({ kind: 'error', message: PROBLEM[e instanceof LabelError ? e.problem : 'server'] });
+      finish({ kind: 'error', message: PROBLEM[e instanceof LabelError ? e.problem : 'server'] });
     }
+  };
+
+  /** Ürün sayfası: alerjen uyarıları ve katkılar da görünsün. */
+  const openResult = async ({ product, saved }: LabelResult) => {
+    const shown: Product = saved ? product : { ...product, code: localCode() };
+    await keepProduct(shown);
+    router.replace({ pathname: '/product/[code]', params: { code: shown.code } });
   };
 
   const busy = phase.kind === 'reading';
@@ -78,7 +103,7 @@ export default function LabelScreen() {
     <View style={{ flex: 1, backgroundColor: color.paper }}>
       <Backdrop />
       <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>
-        <PageHeader close eyebrow={code ? `Barkod ${code}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
+        <PageHeader close eyebrow={barcode ? `Barkod ${barcode}` : 'Yeni ürün'} title="Etiketi fotoğrafla" />
         <View style={{ paddingHorizontal: space.xl }}>
           <Text style={type.body}>Yazıların olduğu yüzü yakından çekin. İkisi yan yanaysa tek fotoğraf yeterli.</Text>
 
@@ -87,7 +112,14 @@ export default function LabelScreen() {
             <Slot title="Besin tablosu" photo={nutrition} disabled={busy} onCamera={() => take(setNutrition, false)} onLibrary={() => take(setNutrition, true)} />
           </View>
 
-          {photos.length > 0 && !result?.saved && <Button label="Etiketi oku" onPress={analyse} loading={busy} />}
+          {photos.length > 0 && !result?.saved && (
+            <>
+              <Button label={result ? 'Yeniden oku' : 'Etiketi oku'} variant={result ? 'secondary' : 'primary'} onPress={analyse} loading={busy} />
+              <Text style={[type.small, { marginTop: space.md }]}>
+                Fotoğraf, yazıları okuması için bir yapay zekâ hizmetine gönderilir. Sunucumuzda saklanmaz.
+              </Text>
+            </>
+          )}
 
           {phase.kind === 'error' && <Notice text={phase.message} />}
 
@@ -95,12 +127,8 @@ export default function LabelScreen() {
             <Section title={displayName(result.product)}>
               <ScoreMark total={score.total} band={score.band} />
               {result.missing.map((m) => <Notice key={m} text={MISSING[m]} />)}
-              {result.saved && (
-                <View style={{ marginTop: space.xl }}>
-                  <Text style={[type.small, { marginBottom: space.md }]}>Ürün kaydedildi. Bu barkodu okutan herkes artık görebilir.</Text>
-                  <Button label="Ürünü aç" onPress={() => router.replace({ pathname: '/product/[code]', params: { code: result.product.code } })} />
-                </View>
-              )}
+              <Text style={[type.small, { marginTop: space.xl, marginBottom: space.md }]}>{savedText(result, barcode)}</Text>
+              <Button label="Ürünü aç" onPress={() => openResult(result)} />
             </Section>
           )}
         </View>
@@ -122,14 +150,6 @@ function Slot({ title, photo, disabled, onCamera, onLibrary }: { title: string; 
         <Text style={type.small}>Galeriden seç</Text>
       </Press>
     </View>
-  );
-}
-
-function Notice({ text }: { text: string }) {
-  return (
-    <Card style={{ padding: space.lg, marginTop: space.lg, backgroundColor: color.warnSoft, borderColor: 'transparent' }}>
-      <Text style={[type.body, { color: color.warn }]}>{text}</Text>
-    </Card>
   );
 }
 

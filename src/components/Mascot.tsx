@@ -1,7 +1,8 @@
 // Ana sayfadaki büyük maskot: gözler ve kaş ara sıra barkodun arkasına saklanıp geri çıkar.
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, View } from 'react-native';
+import { Animated, Easing, Platform, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { useReducedMotion } from '../hooks/useReducedMotion.ts';
 import { color } from '../lib/theme.ts';
 import { BARS } from './Logo.tsx';
 
@@ -10,26 +11,16 @@ export function Mascot({ size = 220 }: { size?: number }) {
   const eyesH = 108 * k;
   const y = useRef(new Animated.Value(0)).current;
 
+  const reduced = useReducedMotion();
+
   useEffect(() => {
-    let alive = true;
+    if (reduced !== false) return;
     const move = (toValue: number) =>
       Animated.timing(y, { toValue, duration: 550, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
-    // Durdurulan döngü yeniden başlatılamaz; her seferinde yenisi kurulur.
-    let loop: Animated.CompositeAnimation | null = null;
-    const apply = (reduced: boolean) => {
-      if (!alive) return;
-      loop?.stop();
-      y.setValue(0);
-      if (reduced) return;
-      loop = Animated.loop(
-        Animated.sequence([Animated.delay(4000), move(eyesH), Animated.delay(600), move(0)]),
-      );
-      loop.start();
-    };
-    AccessibilityInfo.isReduceMotionEnabled().then(apply).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', apply);
-    return () => { alive = false; loop?.stop(); sub.remove(); };
-  }, [eyesH, y]);
+    const loop = Animated.loop(Animated.sequence([Animated.delay(4000), move(eyesH), Animated.delay(600), move(0)]));
+    loop.start();
+    return () => { loop.stop(); y.setValue(0); };
+  }, [eyesH, reduced, y]);
 
   return (
     <View style={{ width: size, height: 222 * k }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

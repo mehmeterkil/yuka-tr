@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useReducedMotion } from '../hooks/useReducedMotion.ts';
 import { BAND_LABEL, type Band } from '../lib/score.ts';
 import { color, font, radius, space, tint } from '../lib/theme.ts';
 import { Text } from './Text.tsx';
@@ -19,15 +20,21 @@ export function ScoreMark({ total, band }: { total: number | null; band: Band | 
   const progress = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
   const [barW, setBarW] = useState(0);
+  const reduced = useReducedMotion();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
 
   useEffect(() => {
-    if (total === null) return;
+    if (total === null || reduced === null) return;
+    if (reduced) {
+      progress.setValue(1);
+      setShown(total);
+      return;
+    }
     progress.setValue(0);
     const id = progress.addListener(({ value }) => setShown(Math.round(value * total)));
     Animated.timing(progress, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
     return () => progress.removeListener(id);
-  }, [total, progress]);
+  }, [total, progress, reduced]);
 
   const target = total === null ? 0 : Math.min(98, Math.max(2, total)) / 100;
   const markerX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, target * barW] });

@@ -20,65 +20,74 @@ React Native (Expo SDK 58) + Expo Router. Ürün verisi: [Open Food Facts](https
 ## Yapı
 
 ```
-src/app/            Ekranlar (Expo Router)
-  (tabs)/index.tsx  Ana sayfa: maskot, barkod okutma, son okutulanlar
-  scan.tsx          Barkod tarayıcı
-  (tabs)/history.tsx Geçmiş
-  (tabs)/profile.tsx Profil: alerji ve beslenme tercihleri
-  product/[code].tsx Ürün sayfası: puan, profil uyarıları, besin değerleri, katkılar, alternatifler
-  label.tsx         Etiket fotoğrafından okuma (sunucu bağlanınca çalışır)
-  method.tsx        Puanlama yönteminin açık metni
+src/app/                 Ekranlar (Expo Router)
+  (tabs)/index.tsx       Ana sayfa: maskot, barkod okutma, son okutulanlar
+  (tabs)/history.tsx     Geçmiş
+  (tabs)/profile.tsx     Profil: alerji ve beslenme tercihleri
+  scan.tsx               Barkod tarayıcı
+  product/[code].tsx     Ürün sayfası
+  label.tsx              Etiket fotoğrafından okuma
+  method.tsx             Puanlama yönteminin açık metni
+src/components/product/  Ürün sayfasının bölümleri (uyarılar, dağılım, besin, katkılar, öneriler, bildirim)
 src/lib/
-  score.ts          Puanlama motoru (60 besin + 30 katkı + 10 organik)
-  additives.ts      Katkı maddesi risk tablosu ve kaynakları
-  profile.ts        Profil uygunluk kontrolleri
-  off.ts            Open Food Facts istemcisi
-  theme.ts          Tasarım dili: renkler, yazı tipleri, boşluklar
+  catalog.ts             Ürün getirme: kendi veritabanımız + Open Food Facts, olmazsa telefondaki kopya
+  resolve.ts             Kaynaklar arasında seçim kuralı
+  profile.ts             Alerji ve beslenme uyarıları
+  ingredients.ts         İçindekiler metninde Türkçe arama
+  alternatives.ts        Daha iyi seçenekler
+  scanGate.ts            Yanlış ve tekrarlanan barkod okumalarını süzme
+supabase/functions/
+  _shared/               Puanlama, katkı tablosu, Nutri-Score (uygulamayla ortak kod)
+  read-label/            Etiket fotoğrafını yapay zekâ ile okur
+  sync-products/         Türkiye ürünlerini Open Food Facts'ten aktarır
+supabase/migrations/     Veritabanı şeması
+tests/                   Testler
 ```
 
 ## Komutlar
 
 ```bash
-npm test           # puanlama testleri
+npm test           # testler
 npm run typecheck  # TypeScript kontrolü
 ```
 
 ## Supabase (kendi sunucumuz)
 
-Uygulama önce kendi veritabanımıza bakar, yetmezse Open Food Facts'e döner.
+Uygulama kendi veritabanımıza ve Open Food Facts'e aynı anda sorar, tam olan ilk kaydı gösterir.
 Gizli anahtarlar Supabase dışına hiç çıkmaz: aktarım ve etiket okuma Supabase'in içinde çalışır.
 
-```
-supabase/migrations/                   Şema ve alternatif sorgusu; aktarım zamanlayıcısı (pg_cron)
-supabase/functions/sync-products/      Türkiye ürünlerini OFF'tan parça parça aktarır
-supabase/functions/read-label/         Etiket fotoğrafını yapay zekâ ile okur
-supabase/functions/_shared/            Puanlama, katkı tablosu, Nutri-Score (uygulamayla ortak)
-```
+### Bu sürümü yayına alma (sıra önemli)
 
-Kurulum (Windows PowerShell):
-```powershell
-npx supabase login
-npx supabase functions deploy sync-products --project-ref gzmtepbtwzyaoyblxfdz --no-verify-jwt
-```
-Ardından Supabase panelinde SQL Editor'da `supabase/migrations/20261212010000_sync.sql` dosyasını çalıştırın.
-Aktarım her dakika birkaç sayfa ilerler; durumu `select * from sync_state;` ile görebilirsiniz.
-
-### Etiket okuma (read-label)
-
-1. Supabase paneli → Edge Functions → Secrets: `ANTHROPIC_API_KEY` ekleyin (Claude Console'dan alınır; koda ya da sohbete yazılmaz).
-2. Fonksiyonu yayınlayın:
+1. Supabase paneli → SQL Editor: `supabase/migrations/20261222000000_yenileme.sql` dosyasını yapıştırıp çalıştırın.
+   Kayıtlı ürünler silinmez. `20261212030000_sync_cursor.sql` dosyasını ayrıca çalıştırmak gerekmez.
+2. Fonksiyonları yükleyin:
    ```bash
    npx supabase login
-   npx supabase functions deploy read-label --project-ref gzmtepbtwzyaoyblxfdz --no-verify-jwt
+   npx supabase functions deploy read-label sync-products --project-ref gzmtepbtwzyaoyblxfdz --no-verify-jwt --use-api
    ```
 
-Fonksiyon şu an herkese açık adresten çağrılabiliyor. Mağazaya çıkmadan önce kullanıcı başına sınır eklenmeli;
-o zamana kadar Claude Console'da düşük bir harcama sınırı belirleyin.
+Etiket okuma için Edge Functions → Secrets altında `ANTHROPIC_API_KEY` tanımlı olmalı (koda ya da sohbete yazılmaz).
+SQL çalıştırılmadan yeni `read-label` yüklenirse okuma kapalı kalır: sınırsız harcamaya açık olmasındansa durur.
+
+### Ayarlar (Edge Functions → Secrets, isteğe bağlı)
+
+| Ad | Varsayılan | Ne işe yarar |
+|---|---|---|
+| `LABEL_LIMIT_DEVICE` | 60 | Bir telefonun 24 saatte okutabileceği etiket |
+| `LABEL_LIMIT_IP` | 120 | Bir internet bağlantısından 24 saatte okunabilecek etiket |
+| `LABEL_LIMIT_TOTAL` | 1000 | Herkes için 24 saatlik toplam; harcamanın üst sınırı |
+| `LABEL_MODEL` | `claude-haiku-5-5` | Etiketi okuyan model; değiştirmek maliyeti değiştirir |
+
+### Takip
+
+```sql
+select * from sync_state;              -- aktarım nerede, son hata ne
+select * from product_report_summary;  -- "bilgi yanlış" bildirimleri
+```
 
 ## Sonraki adımlar
 
 - Kullanıcı hesabı ve cihazlar arası profil/geçmiş eşitleme
-- Uygulama adı, ikon ve görseller
 - Kalori takibi
 
 ## Tasarım skill'leri (Claude Code)

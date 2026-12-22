@@ -110,11 +110,12 @@ export function IconTile({ name, tone = color.accent, size = 44 }: { name: IconN
   );
 }
 
-export function Button({ label, onPress, variant = 'primary', loading, icon }: {
+export function Button({ label, onPress, variant = 'primary', loading, disabled, icon }: {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary';
   loading?: boolean;
+  disabled?: boolean;
   icon?: IconName;
 }) {
   const primary = variant === 'primary';
@@ -122,11 +123,11 @@ export function Button({ label, onPress, variant = 'primary', loading, icon }: {
   return (
     <Press
       onPress={onPress}
-      disabled={loading}
+      disabled={loading || disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy: !!loading, disabled: !!loading }}
-      style={[s.button, primary ? s.buttonPrimary : s.buttonSecondary]}
+      accessibilityState={{ busy: !!loading, disabled: !!(loading || disabled) }}
+      style={[s.button, primary ? s.buttonPrimary : s.buttonSecondary, disabled && { opacity: 0.45 }]}
     >
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
